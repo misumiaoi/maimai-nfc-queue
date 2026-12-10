@@ -26,3 +26,33 @@ jobs:
       - run: pip install platformio
       - run: pio run
         working-directory: firmware
+
+
+  server-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e './server[test]'
+      - run: python -m pytest server/tests/test_service.py -v
+
+  browser-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e './server[test]'
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m pytest server/tests/test_browser.py -v
+        env:
+          RUN_BROWSER_TESTS: "1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: admin-ui-screenshots
+          path: artifacts/
+          if-no-files-found: ignore

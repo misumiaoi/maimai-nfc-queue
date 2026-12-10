@@ -2,3 +2,12 @@
 .vscode
 *.elf
 *.bin
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+*.sqlite3
+*.sqlite3-*
+.env
+artifacts/

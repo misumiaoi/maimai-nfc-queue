@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>舞萌排卡 · 管理台</title><link rel="stylesheet" href="/static/style.css"><script src="/static/app.js" defer></script></head>
+<body>
+<section id="login-view" class="login-wrap">
+  <div class="login-art"><div class="big-ring" aria-hidden="true">舞</div><p>让等待，有序一点。</p><span>MAIMAI QUEUE / NFC</span></div>
+  <form id="login-form" class="login-card">
+    <div class="eyebrow">MAIMAI QUEUE</div><h1>欢迎回来</h1><p class="muted">连接你的排卡器，照看每一次轮转。</p>
+    <label for="token">管理密钥</label><input id="token" type="password" required autocomplete="current-password" placeholder="输入服务器配置的管理密钥">
+    <button class="primary" type="submit">进入管理台</button><p id="login-error" role="alert"></p>
+    <small>仅授权管理员可查看和管理队列。</small>
+  </form>
+</section>
+<div id="workspace" class="workspace" hidden>
+<aside class="sidebar">
+  <a class="brand" href="/" aria-label="舞萌排卡首页"><span class="brand-ring">M</span><span>舞萌排卡<small>QUEUE CONSOLE</small></span></a>
+  <div class="nav-label">工作空间</div>
+  <nav aria-label="管理导航">
+    <button data-view="queue" class="nav-item active" aria-current="page"><span aria-hidden="true">☷</span> 排卡总览</button>
+    <button data-view="device" class="nav-item"><span aria-hidden="true">▣</span> 设备连接</button>
+    <button data-view="history" class="nav-item"><span aria-hidden="true">◷</span> 操作记录</button>
+  </nav>
+  <div class="sidebar-note"><span class="mini-ring" aria-hidden="true"></span><strong>现场优先，安心排卡</strong><p>刷卡器保存真实队列。网页操作将在设备确认后生效。</p></div>
+  <button id="logout" class="logout">退出管理台</button>
+</aside>
+<main>
+  <header class="topbar"><div><span class="eyebrow">WORKSPACE</span><span class="breadcrumb">我的排卡器</span></div><span class="admin-badge">管理员</span></header>
+  <div class="content">
+  <div id="demo-banner" class="demo-banner" hidden>演示模式 · 当前是模拟设备，操作不会影响真实排卡器。</div>
+  <div class="page-heading"><div><div class="eyebrow">GOOD GAMES, FAIR TURNS.</div><h1 id="page-title">排卡总览</h1><p class="muted">每一次刷卡，都有自己的位置。</p></div><button id="refresh" class="secondary">刷新数据</button></div>
+  <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+  <section id="view-queue">
+    <div class="stats">
+      <article class="stat"><span>当前排卡</span><div><strong id="count">—</strong><small> / 24 人</small></div><p>以设备最近同步的队列为准</p></article>
+      <article class="stat accent"><span>优先上机</span><div><strong id="priority-count">—</strong><small> 人</small><span class="stat-ring" aria-hidden="true"></span></div><p>队列前两位 · 按原型规则标记</p></article>
+      <article class="stat"><span>设备连接</span><div class="connection"><i id="connection-dot"></i><strong id="connection-text">等待同步</strong></div><p id="last-seen">还没有收到设备数据</p></article>
+    </div>
+    <div class="queue-layout">
+      <article class="panel queue-panel">
+        <div class="panel-heading"><div><h2>现场队列 <span id="queue-total" class="pill">0</span></h2><p>按刷卡顺序排列，自动同步更新</p></div><span class="live-label" id="live-label">等待连接</span></div>
+        <div class="table-wrap"><table><thead><tr><th>顺位</th><th>卡片尾号</th><th>排卡状态</th></tr></thead><tbody id="queue-body"></tbody></table></div>
+        <div id="empty-queue" class="empty"><div class="empty-ring" aria-hidden="true">＋</div><h3>等待第一张卡</h3><p>现场刷卡后，队列会出现在这里。</p></div>
+        <footer class="panel-footer">只显示卡片尾号，不展示完整卡号或 UID。</footer>
+      </article>
+      <div class="side-stack">
+        <article class="panel actions-panel"><div class="eyebrow">QUEUE CONTROL</div><h2>队列管理</h2><p>操作会发送给现场设备，请留意执行结果。</p>
+          <button id="remove-head" class="primary" disabled>移除队首</button><p class="hint">适用于队首已离开，或需要手动推进。</p>
+          <div class="divider"></div><button id="clear-queue" class="danger" disabled>清空队列</button><p class="hint">清除所有排卡，需再次确认。</p>
+          <div id="action-status" class="action-status" aria-live="polite">连接设备后可进行管理操作</div>
+        </article>
+        <article class="tip-card"><span class="eyebrow">KEEP IT FAIR</span><h3>轮到下一组了吗？</h3><p>请先与现场玩家确认。网页上的“优先上机”不代表设备已经检测到游戏开局或结束。</p></article>
+      </div>
+    </div>
+  </section>
+  <section id="view-device" hidden><article class="panel detail-panel"><h2>设备连接</h2><p>使用 USB 数据线将 ESP32 连接到运行 Python 服务的电脑。</p><dl id="device-details"></dl><div class="divider"></div><h3>QQ 通知</h3><p>尚未接入。当前版本先打通实体排卡器与管理网页；不发送 QQ 消息。</p></article></section>
+  <section id="view-history" hidden><article class="panel detail-panel"><h2>最近操作</h2><p>“已提交”仅代表服务器接收，只有设备确认后才显示“已执行”。</p><div id="history-list"></div></article></section>
+  <footer class="site-footer"><span>MAIMAI QUEUE</span><span>一起打歌，也一起好好排队。</span></footer>
+  </div>
+</main>
+</div>
+<dialog id="confirm-dialog"><form id="command-form">
+  <div class="eyebrow">CONFIRM ACTION</div><h2 id="confirm-title"></h2><p id="confirm-description"></p>
+  <div id="clear-confirm" hidden><label for="clear-text">输入“清空”以确认</label><input id="clear-text" autocomplete="off"></div>
+  <p id="confirm-error" role="alert"></p><div class="dialog-actions"><button type="button" id="cancel-command" class="secondary">取消</button><button id="confirm-command" class="primary" type="submit">确认操作</button></div>
+</form></dialog>
+</body></html>

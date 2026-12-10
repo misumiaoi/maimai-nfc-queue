@@ -37,3 +37,10 @@ test/run.sh
 ```
 
 推送到 GitHub 后，仓库根目录的 `.github/workflows/ci.yml` 会自动跑上面的测试并编译固件。
+
+
+## Python 管理服务
+
+本版增加 USB 串口状态同步和移除队首、清空命令。固件可独立离线运行；串口接入方法见 [服务说明](../server/README.md)，协议见 [docs/protocol.md](../docs/protocol.md)。
+
+Python 服务占用串口时先关闭 PlatformIO 串口监视器。设备先保存再确认管理命令；闪存异常显示 STORAGE ERROR 并暂停修改。不要清空闪存来排错，否则会丢失队列与盐值。
