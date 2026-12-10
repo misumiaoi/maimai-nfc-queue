@@ -1,39 +1,23 @@
 # maimai-nfc-queue
 
-舞萌机厅排队的最小验证：读卡器读取交通联合卡卡号，墨水屏只显示后几位。刷一次加入队尾，已在队列中的卡再刷一次会提示确认，提示显示出来后 5 秒内再刷才退出。
+舞萌 NFC 排卡器。C++ 固件负责现场刷卡、队列和墨水屏；Python 服务负责联网同步、网页管理及后续 QQ 通知。
 
-卡贴在读卡器上不拿开，只算刷了一次，要拿开再贴才算下一次。同一张卡拿开后 1 秒内又被读到会被忽略，避免卡放在读卡器边缘时被重复识别。
+| 包 | 运行位置 | 开发入口 |
+| --- | --- | --- |
+| `firmware/` | ESP32 | PlatformIO / C++17 |
+| `server/`（下一步添加） | 电脑或服务器 | Python |
 
-队列存在 ESP32 内部闪存里，断电后还在。不写卡，不读余额和乘车记录，不保存完整卡号。
+## 固件开发
 
-## 能用的卡
+用 VS Code / PlatformIO 打开 `firmware/`，或从仓库根目录执行：
 
-- 交通联合卡（实体卡，以及 Apple Pay、手机钱包里的交通联合卡）：按卡号识别。iPhone 要把这张卡设为快捷交通卡，否则读卡器读到的是随机 UID，会显示 `UNSUPPORTED CARD`。
-- 其他 UID 固定的 ISO14443A 卡（例如 Mifare 规格的 aime 卡、门禁卡）：读不出交通联合卡号时，按 UID 的散列识别，屏幕显示 UID 末 6 位十六进制。
-- 暂不支持 FeliCa（Amusement IC、部分 aime 卡）。现在用的 Adafruit PN532 库没有 FeliCa 接口，需要换库。
-
-## 硬件
-
-- ESP32
-- PN532（I2C，模块拨码拨到 I2C）
-- 4.2 寸黑白墨水屏（Waveshare 4.2" V2 / GoodDisplay GDEY042T81）
-- 管理按钮接 GPIO27 到 GND：
-  - 按住 3 秒，屏幕提示 `RELEASE: REMOVE #1`，这时松开移除队首。
-  - 继续按住到 10 秒，屏幕提示 `RELEASE: CLEAR ALL`，这时松开清空整个队列（例如开门前清掉前一天的队列）。
-
-接线见 `src/config.h`。旧批次墨水屏把 `src/QueueDisplay.cpp` 里的驱动换成 `GxEPD2_420`。
-
-## 构建
-
-```
+```sh
+cd firmware
 pio run
 pio run -t upload
+bash test/run.sh
 ```
 
-不依赖硬件的卡号解析、刷卡判定和队列逻辑可以在电脑上测：
+硬件、接线与支持的卡片见 [固件说明](firmware/README.md)。本次目录调整不改变刷卡规则、引脚或闪存数据格式。
 
-```
-test/run.sh
-```
-
-推送到 GitHub 后，`.github/workflows/ci.yml` 会自动跑上面的测试并编译固件。
+GitHub CI 从 `firmware/` 运行电脑端逻辑测试和 ESP32 编译。Python 服务会在单独的 PR 中添加，便于分别审核。
