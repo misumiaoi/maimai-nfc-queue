@@ -791,6 +791,10 @@
     .song-results { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
     .song-card { display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; height: auto; padding: 8px 10px; text-align: start; overflow-wrap: anywhere; border: 1.5px solid color-mix(in srgb, var(--chart-color, var(--border)) 72%, var(--text-muted)); border-radius: var(--radius-md); background: color-mix(in srgb, var(--chart-color, var(--border)) 16%, var(--surface)); }
     .song-choice:hover:not(:disabled) { background: color-mix(in srgb, var(--chart-color, var(--border)) 26%, var(--surface)); }
+    .song-pick-cancel { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; min-height: 40px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; text-align: start; overflow-wrap: anywhere; }
+    .song-pick-cancel:hover .song-cancel-label { text-decoration: underline; }
+    .song-pick-cancel:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+    .song-cancel-label { margin-inline-start: auto; color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
     .song-copy { display: grid; gap: 4px; min-width: 0; }
     .song-copy small { color: var(--text-secondary); }
     .song-cover { position: relative; display: grid; flex: none; place-items: center; width: 54px; height: 54px; overflow: hidden; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-muted); font-size: 20px; }
@@ -1364,7 +1368,7 @@
       <div class="song-actions">
         <button type="button" class="mini-btn" id="song-undo">撤销上一首</button>
       </div>
-      <div class="field" id="song-search-field">
+      <div class="field">
         <label for="song-search">搜索曲名或曲师</label>
         <input type="text" id="song-search" autocomplete="off" autofocus />
         <div class="song-filters">
@@ -3530,7 +3534,6 @@
     const songOrderHint = document.getElementById('song-order-hint');
     const songOrderStatus = document.getElementById('song-order-status');
     const songDialogBody = songPicks.closest('.modal-body');
-    const songSearchField = document.getElementById('song-search-field');
     const songSearch = document.getElementById('song-search');
     const songCategory = document.getElementById('song-category');
     const songDifficulty = document.getElementById('song-difficulty');
@@ -3636,36 +3639,31 @@
       if (!group) return;
       const picks = songSelections.get(group.key) || [];
       const complete = picks.length === group.limit;
-      songSearchField.hidden = complete;
-      if (complete) {
-        songResultCount.textContent = '';
-        songResults.innerHTML = '';
-        songMore.hidden = true;
-        return;
-      }
-
-      const selected = new Set(picks.map(pick => pick.index));
+      const selected = new Map(picks.map(pick => [pick.index, pick]));
       const matches = matchSongResults();
       const visibleCount = Math.min(visibleSongLimit, matches.length);
       songResultCount.textContent = matches.length
         ? `显示 ${visibleCount} / ${matches.length} 首`
         : '没有符合条件的歌曲';
-      songRandom.disabled = !matches.some(({ song }) => !selected.has(song.index));
+      songRandom.disabled = complete || !matches.some(({ song }) => !selected.has(song.index));
       songResults.innerHTML = matches.slice(0, visibleSongLimit).map(({ song, charts }) => {
-        const chosen = selected.has(song.index);
+        const pick = selected.get(song.index);
+        const chosen = !!pick;
+        const disabled = complete && !chosen ? 'disabled' : '';
         const name = escapeHtml(song.title);
-        const details = [song.artist, song.category, chosen ? '已选' : ''].filter(Boolean).map(escapeHtml).join(' · ');
+        const details = [song.artist, song.category, chosen ? '已选 · 再点取消' : ''].filter(Boolean).map(escapeHtml).join(' · ');
         const label = `<strong>${name}</strong><small>${details}</small>`;
         const cover = renderSongCover(song);
-        const accent = charts[0] || previewSongChart(song);
+        const accent = pick?.chart || charts[0] || previewSongChart(song);
         if (!charts.length) {
           return `<li><button type="button" class="btn-secondary song-choice song-card chart-${accent.difficulty}"
-            data-song-index="${song.index}" ${chosen ? 'disabled' : ''}>${cover}<span class="song-copy">${label}
+            data-song-index="${song.index}" aria-pressed="${chosen}" ${disabled}>${cover}<span class="song-copy">${label}
             <small class="song-chart">${escapeHtml(accent.label)}</small></span></button></li>`;
         }
         const chartButtons = charts.map(chart => `
           <button type="button" class="mini-btn song-chart chart-${chart.difficulty}" aria-label="${name} · ${escapeHtml(chart.label)}"
-            data-song-index="${song.index}" data-song-chart="${song.charts.indexOf(chart)}" ${chosen ? 'disabled' : ''}>${escapeHtml(chart.label)}</button>
+            data-song-index="${song.index}" data-song-chart="${song.charts.indexOf(chart)}"
+            aria-pressed="${pick?.chart === chart}" ${disabled}>${escapeHtml(chart.label)}</button>
         `).join('');
         return `<li class="song-card chart-${accent.difficulty}">${cover}
           <div class="song-copy">${label}<div class="song-actions">${chartButtons}</div></div></li>`;
@@ -3687,8 +3685,11 @@
         const handle = picks.length > 1 ? `<button type="button" class="song-pick-handle" data-song-drag
           aria-label="调整第 ${slot + 1} 首：${escapeHtml(song.title)}" aria-describedby="song-order-hint"
           aria-keyshortcuts="ArrowUp ArrowDown" title="长按拖动"><span aria-hidden="true">⋮⋮</span></button>` : '';
-        return `<li data-song-slot="${slot}"><div class="song-card chart-${accent.difficulty}">${renderSongCover(song)}
-          <span class="song-copy"><strong>${player}${escapeHtml(song.title)}</strong><small>${details}</small></span>${handle}</div></li>`;
+        return `<li data-song-slot="${slot}"><div class="song-card chart-${accent.difficulty}">
+          <button type="button" class="song-pick-cancel" data-song-cancel="${song.index}" aria-label="取消预选：${escapeHtml(song.title)}">
+            ${renderSongCover(song)}<span class="song-copy"><strong>${player}${escapeHtml(song.title)}</strong><small>${details}</small></span>
+            <span class="song-cancel-label" aria-hidden="true">取消</span>
+          </button>${handle}</div></li>`;
       }).join('');
     }
 
@@ -3770,9 +3771,17 @@
       if (!group || !songCatalog[index]) return;
       const picks = songSelections.get(group.key) || [];
       if (picks.length >= group.limit || picks.some(pick => pick.index === index)) return;
-      songSelections.set(group.key, [...picks, { index, chart, selectedOrder: picks.length }]);
+      const selectedOrder = Math.max(-1, ...picks.map(pick => pick.selectedOrder)) + 1;
+      songSelections.set(group.key, [...picks, { index, chart, selectedOrder }]);
       renderSongDialog();
-      if (songSearchField.hidden) songUndo.focus();
+    }
+
+    function removeSongPick(index) {
+      const group = getActiveSongGroup();
+      const picks = group && songSelections.get(group.key);
+      if (!picks?.some(pick => pick.index === index)) return;
+      songSelections.set(group.key, picks.filter(pick => pick.index !== index));
+      renderSongDialog();
     }
 
     function openSongDialog(entryId) {
@@ -3784,7 +3793,7 @@
       resetSongFilters();
       songDialog.showModal();
       renderSongDialog();
-      (songSearchField.hidden ? songUndo : songSearch).focus();
+      songSearch.focus();
     }
 
     function renderSongAction(entry) {
@@ -4626,7 +4635,7 @@
       if (!candidates.length) return;
       const { song, charts } = candidates[Math.floor(Math.random() * candidates.length)];
       addSongPick(song.index, charts[Math.floor(Math.random() * charts.length)]);
-      if (!songSearchField.hidden && songRandom.disabled) songSearch.focus();
+      if (songRandom.disabled) songSearch.focus();
     });
     songMore.addEventListener('click', () => {
       visibleSongLimit += songPageSize;
@@ -4635,17 +4644,31 @@
     });
     songResults.addEventListener('click', event => {
       const button = event.target.closest('[data-song-index]');
-      if (!button) return;
+      const group = getActiveSongGroup();
+      if (!button || !group) return;
       const index = Number(button.dataset.songIndex);
-      addSongPick(index, songCatalog[index]?.charts[button.dataset.songChart]);
-      if (!songSearchField.hidden) songSearch.focus();
+      const chart = button.dataset.songChart;
+      const picks = songSelections.get(group.key) || [];
+      if (picks.some(pick => pick.index === index)) removeSongPick(index);
+      else addSongPick(index, songCatalog[index]?.charts[chart]);
+      const chartSelector = chart === undefined ? '' : `[data-song-chart="${chart}"]`;
+      songResults.querySelector(`[data-song-index="${index}"]${chartSelector}`)?.focus();
+    });
+    songPicks.addEventListener('click', event => {
+      const button = event.target.closest('[data-song-cancel]');
+      if (!button) return;
+      const slot = Number(button.closest('[data-song-slot]').dataset.songSlot);
+      removeSongPick(Number(button.dataset.songCancel));
+      const neighbor = songPicks.querySelector(`[data-song-slot="${slot}"] [data-song-cancel]`)
+        || songPicks.querySelector(`[data-song-slot="${slot - 1}"] [data-song-cancel]`);
+      (neighbor || songSearch).focus();
     });
     songUndo.addEventListener('click', () => {
       const group = getActiveSongGroup();
       const picks = group && songSelections.get(group.key);
       if (!picks?.length) return;
-      songSelections.set(group.key, picks.filter(pick => pick.selectedOrder !== picks.length - 1));
-      renderSongDialog();
+      const latest = picks.reduce((newest, pick) => pick.selectedOrder > newest.selectedOrder ? pick : newest);
+      removeSongPick(latest.index);
       songSearch.focus();
     });
     songDialog.addEventListener('close', () => {
