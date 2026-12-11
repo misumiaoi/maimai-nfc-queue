@@ -448,9 +448,10 @@
     .queue-list { list-style: none; margin: 0; padding: 0; }
     .queue-row {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px 10px;
       padding: 11px 14px;
       border-bottom: 1px solid var(--border);
       transition: background var(--transition);
@@ -461,7 +462,14 @@
     .queue-row.is-highlighted { background: var(--sky-soft); box-shadow: inset 4px 0 0 var(--magic-sky); }
     .queue-row.is-due { background: var(--warning-bg); box-shadow: inset 4px 0 0 var(--magic-orange); }
 
-    .row-left { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .row-left {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      flex: 1 1 12rem;
+      /* Keep a readable text column. The action cluster drops below instead of squeezing CJK onto one character per line. */
+      min-width: min(100%, 12rem);
+    }
     .rank-num {
       width: 32px;
       height: 32px;
@@ -492,9 +500,9 @@
       font-size: 11px;
     }
 
-    .card-info { min-width: 0; }
+    .card-info { min-width: 0; flex: 1 1 auto; }
     .card-main { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .card-tail { font-size: 16px; font-weight: 800; letter-spacing: 0.03em; }
+    .card-tail { font-size: 16px; font-weight: 800; letter-spacing: 0.03em; white-space: nowrap; }
 
     .tag {
       font-size: 11px;
@@ -504,6 +512,7 @@
       background: var(--surface-2);
       color: var(--text-secondary);
       border: 1px solid var(--border);
+      white-space: nowrap;
     }
     .tag-play-pill { background: #ffffff; color: var(--magic-forest); border: 0; font-weight: 800; }
     .tag-mode-pair { background: var(--accent-soft); color: var(--magic-forest); border-color: transparent; }
@@ -515,8 +524,18 @@
     .tag-wechat { background: var(--wechat-soft); color: var(--wechat-ink); border-color: rgba(7, 193, 96, 0.35); }
     .tag-conflict { background: var(--danger-soft); color: var(--danger); border-color: rgba(233, 59, 90, 0.4); }
 
-    .card-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-    .row-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+    .card-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; }
+    .card-sub > span { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+    .row-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex: 0 0 auto;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      max-width: 100%;
+      margin-left: auto;
+    }
 
     .act-btn {
       height: 29px;
