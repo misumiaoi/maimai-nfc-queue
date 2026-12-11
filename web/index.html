@@ -1,0 +1,2075 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="maimai-nfc-queue 舞萌机厅 NFC 排队机网页管理原型：支持实时队列管理、玩家只读查队、墨水屏实时镜像与参数配置。" />
+  <title>MAIMAI QUEUE · 排队管理控制台</title>
+  <style>
+    :root {
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
+      --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.28);
+      --transition: 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    [data-theme="dark"] {
+      --bg: #101215;
+      --surface: #171a1f;
+      --surface-2: #1e2229;
+      --surface-hover: #252a33;
+      --border: #2a303b;
+      --border-strong: #3a4250;
+      --text: #f2f4f8;
+      --text-secondary: #9ba4b2;
+      --text-muted: #6c7686;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --accent-ink: #082032;
+      --success: #22c55e;
+      --success-soft: rgba(34, 197, 94, 0.14);
+      --warning: #f59e0b;
+      --warning-soft: rgba(245, 158, 11, 0.16);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --epd-bezel: #22262e;
+      --epd-paper: #eceee9;
+      --epd-ink: #161816;
+    }
+
+    [data-theme="light"] {
+      --bg: #f3f5f8;
+      --surface: #ffffff;
+      --surface-2: #f7f8fa;
+      --surface-hover: #eef1f5;
+      --border: #dfe4ec;
+      --border-strong: #c8d0dc;
+      --text: #13171f;
+      --text-secondary: #525d6e;
+      --text-muted: #7c8799;
+      --accent: #0284c7;
+      --accent-soft: rgba(2, 132, 199, 0.11);
+      --accent-ink: #ffffff;
+      --success: #16a34a;
+      --success-soft: rgba(22, 163, 74, 0.12);
+      --warning: #d97706;
+      --warning-soft: rgba(217, 119, 6, 0.13);
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.11);
+      --epd-bezel: #2d333d;
+      --epd-paper: #f1f2ee;
+      --epd-ink: #141614;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 10px 28px rgba(15, 23, 42, 0.08);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select {
+      font: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      border: 0;
+      background: none;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Layout Shell */
+    .app-shell {
+      max-width: 1020px;
+      margin: 0 auto;
+      padding: 16px 16px 96px;
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      font-size: 14px;
+      letter-spacing: -0.02em;
+      flex-shrink: 0;
+      border: 1px solid var(--border);
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      line-height: 1.25;
+    }
+
+    .brand-sub {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+      flex-wrap: wrap;
+    }
+
+    .status-dot {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-weight: 500;
+    }
+
+    .status-dot::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--success);
+    }
+
+    .status-dot.syncing::before {
+      background: var(--warning);
+    }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .segmented {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .segmented button {
+      padding: 5px 11px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      transition: background var(--transition), color var(--transition);
+    }
+
+    .segmented button.active {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+
+    .icon-btn {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 9px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background var(--transition), color var(--transition), border-color var(--transition);
+    }
+
+    .icon-btn:hover:not(:disabled) {
+      background: var(--surface-hover);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+
+    /* Main Workspace Grid */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (min-width: 920px) {
+      .workspace {
+        grid-template-columns: minmax(0, 1.25fr) 360px;
+      }
+      .app-shell {
+        padding-bottom: 40px;
+      }
+    }
+
+    /* Summary Strip */
+    .metrics-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .metric {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 11px 13px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .metric-label {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+
+    .metric-value {
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+
+    .metric-note {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    /* Navigation Tabs */
+    .tabs {
+      display: flex;
+      gap: 4px;
+      padding: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      margin-bottom: 14px;
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 8px 12px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background var(--transition), color var(--transition);
+    }
+
+    .tab-btn.active {
+      background: var(--surface-2);
+      color: var(--text);
+      box-shadow: inset 0 0 0 1px var(--border-strong);
+    }
+
+    .tab-badge {
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--surface-hover);
+      color: var(--text-secondary);
+    }
+
+    /* Banner */
+    .notice-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 13px;
+      border-radius: var(--radius-md);
+      margin-bottom: 14px;
+      font-size: 13px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .notice-banner.warning {
+      background: var(--warning-soft);
+      border-color: rgba(245, 158, 11, 0.35);
+      color: var(--text);
+    }
+
+    .notice-banner.closed {
+      background: var(--danger-soft);
+      border-color: rgba(239, 68, 68, 0.32);
+    }
+
+    /* Player Lookup Bar */
+    .lookup-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      margin-bottom: 14px;
+    }
+
+    .lookup-bar input {
+      flex: 1;
+      min-width: 0;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .lookup-bar input:focus {
+      border-color: var(--accent);
+    }
+
+    .lookup-result {
+      font-size: 12px;
+      color: var(--accent);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    /* Section Panels */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 15px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-2);
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .panel-meta {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    /* Queue Rows */
+    .queue-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .queue-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 15px;
+      border-bottom: 1px solid var(--border);
+      transition: background var(--transition);
+    }
+
+    .queue-row:last-child {
+      border-bottom: 0;
+    }
+
+    .queue-row:hover {
+      background: var(--surface-2);
+    }
+
+    .queue-row.is-pending {
+      background: var(--warning-soft);
+    }
+
+    .queue-row.is-highlighted {
+      background: var(--accent-soft);
+    }
+
+    .row-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .rank-num {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      flex-shrink: 0;
+    }
+
+    .queue-row.is-play .rank-num {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: rgba(56, 189, 248, 0.3);
+    }
+
+    .card-info {
+      min-width: 0;
+    }
+
+    .card-main {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .card-tail {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: var(--surface-2);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+    }
+
+    .tag-play {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: transparent;
+    }
+
+    .tag-pending {
+      background: var(--warning);
+      color: #111316;
+      border-color: transparent;
+    }
+
+    .tag-overtime {
+      background: var(--warning-soft);
+      color: var(--warning);
+      border-color: transparent;
+    }
+
+    .tag-manual {
+      background: var(--success-soft);
+      color: var(--success);
+      border-color: transparent;
+    }
+
+    .card-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .row-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .act-btn {
+      height: 30px;
+      padding: 0 9px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      transition: background var(--transition), color var(--transition), border-color var(--transition);
+    }
+
+    .act-btn:hover:not(:disabled) {
+      background: var(--surface-hover);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+
+    .act-btn.danger:hover:not(:disabled) {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    .empty-state {
+      padding: 34px 16px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    /* Sticky Admin Bottom Bar */
+    .admin-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 30;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      box-shadow: var(--shadow-md);
+    }
+
+    @media (min-width: 920px) {
+      .admin-bar {
+        position: static;
+        background: transparent;
+        border: 0;
+        padding: 0;
+        box-shadow: none;
+        justify-content: flex-start;
+        margin-top: 4px;
+      }
+    }
+
+    .btn-primary {
+      height: 40px;
+      padding: 0 16px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-size: 13px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: filter var(--transition), transform var(--transition);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.07);
+    }
+
+    .btn-primary:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn-secondary {
+      height: 40px;
+      padding: 0 14px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background var(--transition);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--surface-hover);
+    }
+
+    /* Logs */
+    .log-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .log-item {
+      display: grid;
+      grid-template-columns: 56px minmax(0, 1fr);
+      gap: 10px;
+      padding: 10px 15px;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+      align-items: baseline;
+    }
+
+    .log-item:last-child {
+      border-bottom: 0;
+    }
+
+    .log-time {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .log-actor {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 4px;
+      margin-right: 6px;
+      background: var(--surface-2);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+    }
+
+    .log-actor.admin {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: transparent;
+    }
+
+    /* Settings */
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 14px 15px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .setting-row:last-child {
+      border-bottom: 0;
+    }
+
+    .setting-title {
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .setting-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* Toggle Switch */
+    .switch {
+      position: relative;
+      width: 44px;
+      height: 24px;
+      border-radius: 999px;
+      background: var(--surface-hover);
+      border: 1px solid var(--border-strong);
+      flex-shrink: 0;
+      transition: background var(--transition);
+    }
+
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--text);
+      transition: transform var(--transition);
+    }
+
+    .switch[aria-checked="true"] {
+      background: var(--danger);
+      border-color: var(--danger);
+    }
+
+    .switch[aria-checked="true"]::after {
+      transform: translateX(20px);
+      background: #ffffff;
+    }
+
+    /* Hold-to-clear dangerous button */
+    .hold-clear-btn {
+      position: relative;
+      width: 100%;
+      height: 42px;
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--danger-soft);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: var(--danger);
+      font-weight: 700;
+      font-size: 13px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .hold-clear-progress {
+      position: absolute;
+      inset: 0;
+      width: 0%;
+      background: var(--danger);
+      opacity: 0.25;
+      pointer-events: none;
+    }
+
+    .hold-clear-label {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Right Column: Hardware Mirror & Simulator */
+    .side-column {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    @media (min-width: 920px) {
+      .side-column {
+        position: sticky;
+        top: 16px;
+      }
+    }
+
+    .epd-frame {
+      background: var(--epd-bezel);
+      padding: 12px;
+      border-radius: 14px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .epd-screen {
+      background: var(--epd-paper);
+      color: var(--epd-ink);
+      border-radius: 4px;
+      padding: 10px 10px 8px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      position: relative;
+      overflow: hidden;
+      min-height: 256px;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid rgba(0, 0, 0, 0.22);
+      transition: filter 120ms linear;
+    }
+
+    .epd-screen.flashing {
+      filter: invert(1);
+    }
+
+    .epd-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-weight: 800;
+      font-size: 16px;
+      padding-bottom: 5px;
+      border-bottom: 2px solid var(--epd-ink);
+      letter-spacing: 0.02em;
+    }
+
+    .epd-rows {
+      flex: 1;
+      padding: 4px 0;
+    }
+
+    .epd-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 2px 4px;
+      font-size: 15px;
+      font-weight: 800;
+      line-height: 1.45;
+    }
+
+    .epd-row.inverted {
+      background: var(--epd-ink);
+      color: var(--epd-paper);
+    }
+
+    .epd-row.play-divider {
+      border-bottom: 1.5px solid var(--epd-ink);
+      margin-bottom: 2px;
+      padding-bottom: 3px;
+    }
+
+    .epd-more {
+      text-align: right;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 4px;
+    }
+
+    .epd-footer {
+      border-top: 2px solid var(--epd-ink);
+      padding-top: 5px;
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .epd-caption {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #9ba4b2;
+      margin-top: 8px;
+      padding: 0 2px;
+    }
+
+    /* Simulator Panel */
+    .sim-grid {
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .sim-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .sim-chip {
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      transition: background var(--transition), border-color var(--transition);
+    }
+
+    .sim-chip:hover {
+      background: var(--surface-hover);
+      border-color: var(--accent);
+    }
+
+    .sim-hint {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(0, 0, 0, 0.56);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      width: 100%;
+      max-width: 390px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      overflow: hidden;
+    }
+
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .modal-head h2 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .modal-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+    }
+
+    .field input {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      border-radius: 9px;
+      padding: 9px 11px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .field input:focus {
+      border-color: var(--accent);
+    }
+
+    .modal-foot {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    /* Toast */
+    .toast-host {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+      max-width: calc(100vw - 32px);
+    }
+
+    .toast {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: var(--shadow-md);
+      animation: toast-in 180ms ease-out;
+    }
+
+    @keyframes toast-in {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .hw-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      padding: 12px 15px;
+    }
+
+    .hw-kv {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+
+    .hw-k {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .hw-v {
+      font-size: 12px;
+      font-weight: 600;
+      margin-top: 2px;
+    }
+
+    .player-guide {
+      padding: 12px 15px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.65;
+    }
+
+    .player-guide strong {
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+  <div class="toast-host" id="toast-host" aria-live="polite"></div>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">DX</div>
+        <div>
+          <h1 class="brand-title">MAIMAI QUEUE</h1>
+          <div class="brand-sub">
+            <span class="status-dot" id="sync-status">ESP32 已连接</span>
+            <span>·</span>
+            <span class="mono" id="header-endpoint">192.168.4.1</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="segmented" role="group" aria-label="切换视角">
+          <button type="button" id="role-admin-btn" class="active">管理员</button>
+          <button type="button" id="role-player-btn">玩家看板</button>
+        </div>
+        <button type="button" id="theme-toggle-btn" class="icon-btn" aria-label="切换深浅色主题">浅色</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <!-- Left Main Column -->
+      <main id="main-column">
+        <!-- Metrics -->
+        <section class="metrics-strip" aria-label="队列概览">
+          <div class="metric">
+            <div class="metric-label">当前排队</div>
+            <div class="metric-value mono"><span id="metric-count">0</span><span style="font-size:13px;color:var(--text-muted);font-weight:500;"> / 24</span></div>
+            <div class="metric-note" id="metric-slots">1 台机 · 2 个上机位</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">预计等待</div>
+            <div class="metric-value mono" id="metric-wait">0 分</div>
+            <div class="metric-note">按每 pc 约 14 分钟估算</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">入队状态</div>
+            <div class="metric-value" id="metric-intake" style="font-size:16px;padding-top:2px;">开放刷卡</div>
+            <div class="metric-note mono" id="metric-refresh">局刷 3 / 20</div>
+          </div>
+        </section>
+
+        <!-- Closed / Pending Banners -->
+        <div id="closed-banner" class="notice-banner closed hidden" role="status">
+          <span><strong>闭店模式已开启</strong>：暂停新卡刷卡入队，已在队玩家仍可正常刷卡退出。</span>
+        </div>
+        <div id="pending-banner" class="notice-banner warning hidden" role="status">
+          <span id="pending-banner-text"></span>
+          <span class="mono" id="pending-countdown" style="font-weight:700;"></span>
+        </div>
+
+        <!-- Admin Tabs -->
+        <nav id="admin-tabs" class="tabs" aria-label="管理导航">
+          <button type="button" class="tab-btn active" data-tab="queue" id="tab-btn-queue">
+            队列管理 <span class="tab-badge mono" id="tab-queue-badge">0</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="logs" id="tab-btn-logs">
+            操作日志 <span class="tab-badge mono" id="tab-logs-badge">0</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="settings" id="tab-btn-settings">
+            设备设置
+          </button>
+        </nav>
+
+        <!-- Player Lookup (visible in Player mode) -->
+        <div id="player-lookup" class="lookup-bar hidden">
+          <input
+            type="text"
+            id="lookup-input"
+            class="mono"
+            maxlength="6"
+            placeholder="输入你的卡号后 4~6 位，快速定位顺位…"
+            aria-label="查找我的尾号"
+          />
+          <span id="lookup-result" class="lookup-result"></span>
+        </div>
+
+        <!-- VIEW: QUEUE -->
+        <div id="view-queue">
+          <section class="panel" aria-label="正在上机">
+            <div class="panel-header">
+              <h2 class="panel-title">正在上机 <span class="tag tag-play mono">PLAY</span></h2>
+              <span class="panel-meta" id="play-panel-meta">前 2 位</span>
+            </div>
+            <ul class="queue-list" id="play-list"></ul>
+          </section>
+
+          <section class="panel" aria-label="等待队列">
+            <div class="panel-header">
+              <h2 class="panel-title">等待队列 <span class="tag mono">WAIT</span></h2>
+              <span class="panel-meta" id="wait-panel-meta">0 人等待</span>
+            </div>
+            <ul class="queue-list" id="wait-list"></ul>
+          </section>
+
+          <!-- Player Rules Card (Player mode only) -->
+          <section id="player-guide-panel" class="panel hidden" aria-label="刷卡说明">
+            <div class="panel-header">
+              <h2 class="panel-title">刷卡排队规则</h2>
+              <span class="panel-meta">仅存尾号，不读余额</span>
+            </div>
+            <div class="player-guide">
+              <div><strong>入队：</strong>刷一次加入队尾。卡贴着不拿开只算一次。</div>
+              <div><strong>退队：</strong>已在队列中的卡刷一次后，墨水屏反色提示，<strong><span id="guide-window-sec">5</span> 秒内再刷一次</strong>确认退出。</div>
+              <div><strong>支持卡种：</strong>实体交通联合卡、手机快捷交通卡（Apple Pay / 钱包）、固定 UID 的 ISO14443A 卡（部分 Mifare Aime / 门禁卡）。暂不支持 FeliCa，无卡玩家可联系现场管理员代排。</div>
+            </div>
+          </section>
+
+          <!-- Sticky Admin Actions -->
+          <div id="admin-action-bar" class="admin-bar">
+            <button type="button" id="btn-next-head" class="btn-primary">下一位（移出 #1）</button>
+            <button type="button" id="btn-manual-open" class="btn-secondary">+ 手动代排</button>
+            <button type="button" id="btn-full-refresh" class="btn-secondary">墨水屏清残影</button>
+          </div>
+        </div>
+
+        <!-- VIEW: LOGS -->
+        <div id="view-logs" class="hidden">
+          <section class="panel" aria-label="近期操作日志">
+            <div class="panel-header">
+              <h2 class="panel-title">近期事件流</h2>
+              <span class="panel-meta">仅内存保留最近 50 条 · 不含完整卡号</span>
+            </div>
+            <ul class="log-list" id="log-list"></ul>
+          </section>
+        </div>
+
+        <!-- VIEW: SETTINGS -->
+        <div id="view-settings" class="hidden">
+          <section class="panel" aria-label="机厅与队列规则设置">
+            <div class="panel-header">
+              <h2 class="panel-title">运行参数（写入 NVS 闪存）</h2>
+              <span class="panel-meta">修改后即时同步</span>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">舞萌机台数量</div>
+                <div class="setting-desc">对应 config::kMachineCount，每台机 2 个 PLAY 位置</div>
+              </div>
+              <div class="segmented" id="machine-count-group" role="group" aria-label="机台数量">
+                <button type="button" data-machines="1" class="active">1 台</button>
+                <button type="button" data-machines="2">2 台</button>
+                <button type="button" data-machines="3">3 台</button>
+                <button type="button" data-machines="4">4 台</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">暂停新卡入队（闭店模式）</div>
+                <div class="setting-desc">开启后拒绝新刷卡入队，已在队玩家仍可刷卡退出</div>
+              </div>
+              <button type="button" class="switch" id="toggle-closed" role="switch" aria-checked="false" aria-label="暂停新卡入队"></button>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">二次刷卡退队窗口</div>
+                <div class="setting-desc">对应 config::kConfirmWindowMs</div>
+              </div>
+              <div class="segmented" id="confirm-window-group" role="group" aria-label="确认窗口">
+                <button type="button" data-ms="3000">3s</button>
+                <button type="button" data-ms="5000" class="active">5s</button>
+                <button type="button" data-ms="8000">8s</button>
+                <button type="button" data-ms="10000">10s</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">墨水屏局部刷新计数</div>
+                <div class="setting-desc">每 20 次局刷自动整屏清残影，也可手动触发</div>
+              </div>
+              <button type="button" id="btn-settings-refresh" class="act-btn">立即整屏刷新</button>
+            </div>
+          </section>
+
+          <section class="panel" aria-label="硬件状态">
+            <div class="panel-header">
+              <h2 class="panel-title">设备与固件信息</h2>
+              <span class="panel-meta mono">原型模拟模式</span>
+            </div>
+            <div class="hw-grid">
+              <div class="hw-kv">
+                <div class="hw-k">主控 / 频率</div>
+                <div class="hw-v mono">ESP32 · 160 MHz</div>
+              </div>
+              <div class="hw-kv">
+                <div class="hw-k">NFC 读卡器</div>
+                <div class="hw-v mono">PN532 (I2C · OK)</div>
+              </div>
+              <div class="hw-kv">
+                <div class="hw-k">墨水屏驱动</div>
+                <div class="hw-v mono">GDEY042T81 4.2"</div>
+              </div>
+              <div class="hw-kv">
+                <div class="hw-k">队列持久化</div>
+                <div class="hw-v mono">NVS Preferences</div>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel" aria-label="危险操作">
+            <div class="panel-header">
+              <h2 class="panel-title" style="color:var(--danger);">危险操作</h2>
+              <span class="panel-meta">防误触长按确认</span>
+            </div>
+            <div style="padding:14px 15px;">
+              <button type="button" id="btn-hold-clear" class="hold-clear-btn">
+                <span class="hold-clear-progress" id="hold-clear-progress"></span>
+                <span class="hold-clear-label" id="hold-clear-label">按住 2 秒清空全部队列</span>
+              </button>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <!-- Right Column: 4.2" E-Paper Live Mirror + NFC Tap Simulator -->
+      <aside class="side-column" aria-label="硬件实时镜像与刷卡模拟">
+        <section class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">4.2" 墨水屏实时镜像</h2>
+            <span class="panel-meta mono" id="epd-sync-badge">已同步</span>
+          </div>
+          <div style="padding:12px;">
+            <div class="epd-frame">
+              <div class="epd-screen" id="epd-screen" aria-label="墨水屏预览">
+                <div class="epd-header">
+                  <span>MAIMAI QUEUE</span>
+                  <span id="epd-count">0</span>
+                </div>
+                <div class="epd-rows" id="epd-rows"></div>
+                <div class="epd-more hidden" id="epd-more"></div>
+                <div class="epd-footer" id="epd-footer">TAP CARD TO JOIN</div>
+              </div>
+              <div class="epd-caption mono">
+                <span>400×300 B&amp;W</span>
+                <span id="epd-refresh-mode">PARTIAL</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">现场刷卡模拟器</h2>
+            <span class="panel-meta">体验原型联动</span>
+          </div>
+          <div class="sim-grid">
+            <div class="sim-chips">
+              <button type="button" class="sim-chip" id="sim-tap-new">刷一张新交通卡</button>
+              <button type="button" class="sim-chip" id="sim-tap-collide">刷一张末 4 位重号卡</button>
+              <button type="button" class="sim-chip" id="sim-tap-head">刷队首卡（连点两次退队）</button>
+              <button type="button" class="sim-chip" id="sim-tap-unsupported">刷未设快捷卡的手机</button>
+            </div>
+            <div class="sim-hint">
+              当前为本地交互原型，已完整复刻 <span class="mono">QueueManager</span> 的重号自动扩位（4→6 位）、二次刷卡确认窗口与 1 秒墨水屏同步延迟。后续接 ESP32 时只需替换脚本顶部的 <span class="mono">BackendAdapter</span>。
+            </div>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Modal: Manual Add Entry -->
+  <div class="modal-backdrop" id="manual-modal" role="dialog" aria-modal="true" aria-labelledby="manual-modal-title">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="manual-modal-title">手动代排入队</h2>
+        <button type="button" class="act-btn" id="manual-modal-close" aria-label="关闭">关闭</button>
+      </div>
+      <form id="manual-form">
+        <div class="modal-body">
+          <div class="field">
+            <label for="manual-tail-input">显示尾号 / 代号（4~6 位数字或字母）</label>
+            <input id="manual-tail-input" class="mono" type="text" maxlength="6" placeholder="例如 0421 或 FELICA" required />
+          </div>
+          <div class="field">
+            <label for="manual-note-input">现场备注（可选，仅网页管理可见）</label>
+            <input id="manual-note-input" type="text" maxlength="16" placeholder="例如：黑衣 / FeliCa Aime 卡" />
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn-secondary" id="manual-cancel-btn">取消</button>
+          <button type="submit" class="btn-primary">加入队尾</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * BackendAdapter
+     * 当前使用本地内存模拟 ESP32 的 QueueManager 与 NVS 配置。
+     * 实际部署到 ESP32 (AsyncWebServer + SSE) 或云端时，只需将下方方法替换为 fetch('/api/...')。
+     */
+    const K_MAX_QUEUE = 24;
+    const K_TAIL_DIGITS = 6;
+    const K_VISIBLE_ROWS = 7;
+    const K_FULL_REFRESH_EVERY = 20;
+
+    const state = {
+      role: 'admin',           // 'admin' | 'player'
+      activeTab: 'queue',      // 'queue' | 'logs' | 'settings'
+      machineCount: 1,         // config::kMachineCount
+      confirmWindowMs: 5000,   // config::kConfirmWindowMs
+      intakeClosed: false,
+      refreshCount: 3,
+      syncing: false,
+      lastEpdMessage: null,
+      lookupQuery: '',
+      pending: null,           // { id, expiresAt }
+      entries: [],
+      logs: []
+    };
+
+    let nextEntryId = 1;
+
+    function nowTimeStr(offsetMin = 0) {
+      const d = new Date(Date.now() - offsetMin * 60000);
+      return d.toTimeString().slice(0, 5);
+    }
+
+    function padTail(raw) {
+      const cleaned = raw.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(-K_TAIL_DIGITS);
+      return cleaned.padStart(K_TAIL_DIGITS, '0');
+    }
+
+    function seedInitialData() {
+      const now = Date.now();
+      state.entries = [
+        { id: nextEntryId++, hash: 't_518392', tail: '518392', kind: 'transit', note: '', joinedAt: now - 23 * 60000 },
+        { id: nextEntryId++, hash: 'u_94a4f1', tail: '94A4F1', kind: 'uid',     note: 'Mifare Aime', joinedAt: now - 21 * 60000 },
+        { id: nextEntryId++, hash: 't_304912', tail: '304912', kind: 'transit', note: '', joinedAt: now - 16 * 60000 },
+        { id: nextEntryId++, hash: 't_887741', tail: '887741', kind: 'transit', note: '', joinedAt: now - 12 * 60000 },
+        { id: nextEntryId++, hash: 'm_000105', tail: '000105', kind: 'manual',  note: 'FeliCa 代排', joinedAt: now - 7 * 60000 },
+        { id: nextEntryId++, hash: 't_623308', tail: '623308', kind: 'transit', note: '', joinedAt: now - 3 * 60000 }
+      ];
+      state.logs = [
+        { time: nowTimeStr(3),  actor: 'nfc',   text: '#6 (3308) 刷卡入队' },
+        { time: nowTimeStr(7),  actor: 'admin', text: '管理员手动代排 0105（FeliCa 代排）' },
+        { time: nowTimeStr(12), actor: 'nfc',   text: '#4 (7741) 刷卡入队' },
+        { time: nowTimeStr(16), actor: 'nfc',   text: '#3 (4912) 刷卡入队' },
+        { time: nowTimeStr(23), actor: 'nfc',   text: '#1 (8392) 刷卡入队' }
+      ];
+    }
+
+    /** 与 src/QueueManager.cpp 中 labelLength() 完全一致的动态显示位数算法 */
+    function computeLabelLength(index) {
+      const target = state.entries[index].tail;
+      for (let len = 4; len < K_TAIL_DIGITS; len++) {
+        let unique = true;
+        const suffix = target.slice(K_TAIL_DIGITS - len);
+        for (let j = 0; j < state.entries.length; j++) {
+          if (j === index) continue;
+          if (state.entries[j].tail.slice(K_TAIL_DIGITS - len) === suffix) {
+            unique = false;
+            break;
+          }
+        }
+        if (unique) return len;
+      }
+      return K_TAIL_DIGITS;
+    }
+
+    function formatLabel(index) {
+      const entry = state.entries[index];
+      const len = computeLabelLength(index);
+      return entry.tail.slice(K_TAIL_DIGITS - len);
+    }
+
+    function addLog(actor, text) {
+      state.logs.unshift({ time: nowTimeStr(0), actor, text });
+      if (state.logs.length > 50) state.logs.pop();
+    }
+
+    function showToast(msg) {
+      const host = document.getElementById('toast-host');
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = msg;
+      host.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 180ms';
+        setTimeout(() => el.remove(), 200);
+      }, 2400);
+    }
+
+    /** 模拟墨水屏 1~2 秒异步刷新与黑白闪动 */
+    let syncTimer = null;
+    function triggerEpdRefresh(message, forceFull = false) {
+      state.lastEpdMessage = message;
+      const isFull = forceFull || (state.refreshCount % K_FULL_REFRESH_EVERY === 0);
+      state.refreshCount = forceFull ? 1 : state.refreshCount + 1;
+      state.syncing = true;
+
+      const epdScreen = document.getElementById('epd-screen');
+      const modeEl = document.getElementById('epd-refresh-mode');
+      modeEl.textContent = isFull ? 'FULL REFRESH' : 'PARTIAL';
+
+      if (isFull) {
+        epdScreen.classList.add('flashing');
+        setTimeout(() => epdScreen.classList.remove('flashing'), 260);
+      }
+
+      renderAll();
+
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => {
+        state.syncing = false;
+        renderSyncStatus();
+      }, isFull ? 1400 : 750);
+    }
+
+    function formatElapsed(ts) {
+      const mins = Math.max(0, Math.floor((Date.now() - ts) / 60000));
+      if (mins < 1) return '刚刚';
+      return `${mins} 分钟`;
+    }
+
+    function pendingEntryIndex() {
+      if (!state.pending) return -1;
+      return state.entries.findIndex(e => e.id === state.pending.id);
+    }
+
+    /* ---------------- Core Actions ---------------- */
+
+    function handleCardTap(card) {
+      const idx = state.entries.findIndex(e => e.hash === card.hash);
+      const now = Date.now();
+
+      if (idx >= 0) {
+        const entry = state.entries[idx];
+        const label = formatLabel(idx);
+        const confirmed = state.pending && state.pending.id === entry.id && now <= state.pending.expiresAt;
+
+        if (confirmed) {
+          state.entries.splice(idx, 1);
+          state.pending = null;
+          addLog('nfc', `#${idx + 1} (${label}) 二次刷卡确认退队`);
+          showToast(`#${idx + 1} (${label}) 已退出队列`);
+          triggerEpdRefresh(`LEFT #${idx + 1}`);
+          return;
+        }
+
+        state.pending = { id: entry.id, expiresAt: now + state.confirmWindowMs };
+        addLog('nfc', `#${idx + 1} (${label}) 首次刷卡，进入退队确认`);
+        showToast(`#${idx + 1} (${label}) 再刷一次确认退出`);
+        triggerEpdRefresh(`#${idx + 1}: TAP AGAIN TO LEAVE`);
+        return;
+      }
+
+      state.pending = null;
+
+      if (state.intakeClosed) {
+        addLog('nfc', `闭店模式拦截新卡 (${card.tail.slice(-4)})`);
+        showToast('当前已暂停新卡入队');
+        triggerEpdRefresh('QUEUE CLOSED');
+        return;
+      }
+
+      if (state.entries.length >= K_MAX_QUEUE) {
+        showToast('队列已满（最多 24 人）');
+        triggerEpdRefresh('QUEUE FULL');
+        return;
+      }
+
+      state.entries.push({
+        id: nextEntryId++,
+        hash: card.hash,
+        tail: card.tail,
+        kind: card.kind,
+        note: card.note || '',
+        joinedAt: now
+      });
+      const pos = state.entries.length;
+      const label = formatLabel(pos - 1);
+      addLog('nfc', `#${pos} (${label}) 刷卡入队`);
+      showToast(`新卡 ${label} 已加入 #${pos}`);
+      triggerEpdRefresh(`JOINED #${pos}`);
+    }
+
+    function adminRemoveEntry(index, expectedId) {
+      const entry = state.entries[index];
+      if (!entry || entry.id !== expectedId) {
+        showToast('队列已变化，请确认后重试');
+        return;
+      }
+      const label = formatLabel(index);
+      state.entries.splice(index, 1);
+      if (state.pending && state.pending.id === expectedId) state.pending = null;
+      addLog('admin', `管理员移出 #${index + 1} (${label})`);
+      showToast(`已移出 #${index + 1} (${label})`);
+      triggerEpdRefresh(index === 0 ? 'HEAD REMOVED' : `REMOVED #${index + 1}`);
+    }
+
+    function adminMoveEntry(from, to) {
+      if (to < 0 || to >= state.entries.length) return;
+      const label = formatLabel(from);
+      const [item] = state.entries.splice(from, 1);
+      state.entries.splice(to, 0, item);
+      addLog('admin', `管理员调整 ${label}：#${from + 1} → #${to + 1}`);
+      showToast(`已将 ${label} 移至 #${to + 1}`);
+      triggerEpdRefresh(`MOVED TO #${to + 1}`);
+    }
+
+    function adminRemoveHead() {
+      if (state.entries.length === 0) return;
+      adminRemoveEntry(0, state.entries[0].id);
+    }
+
+    function adminClearAll() {
+      if (state.entries.length === 0) {
+        showToast('队列本来就是空的');
+        return;
+      }
+      const n = state.entries.length;
+      state.entries = [];
+      state.pending = null;
+      addLog('admin', `管理员清空了全部队列（共 ${n} 人）`);
+      showToast('已清空全部队列');
+      triggerEpdRefresh('QUEUE CLEARED', true);
+    }
+
+    function adminAddManual(rawTail, note) {
+      if (state.entries.length >= K_MAX_QUEUE) {
+        showToast('队列已满（最多 24 人）');
+        return false;
+      }
+      const tail = padTail(rawTail);
+      state.entries.push({
+        id: nextEntryId++,
+        hash: `m_${Date.now()}_${Math.random().toString(16).slice(2, 6)}`,
+        tail,
+        kind: 'manual',
+        note: note.trim(),
+        joinedAt: Date.now()
+      });
+      const pos = state.entries.length;
+      const label = formatLabel(pos - 1);
+      addLog('admin', `管理员手动代排 #${pos} (${label})${note.trim() ? ` · ${note.trim()}` : ''}`);
+      showToast(`已手动添加 #${pos} (${label})`);
+      triggerEpdRefresh(`JOINED #${pos}`);
+      return true;
+    }
+
+    /* ---------------- Rendering ---------------- */
+
+    function renderSyncStatus() {
+      const dot = document.getElementById('sync-status');
+      const epdBadge = document.getElementById('epd-sync-badge');
+      if (state.syncing) {
+        dot.classList.add('syncing');
+        dot.textContent = '正在同步墨水屏…';
+        epdBadge.textContent = '刷新中…';
+      } else {
+        dot.classList.remove('syncing');
+        dot.textContent = 'ESP32 已连接';
+        epdBadge.textContent = '已同步';
+      }
+    }
+
+    function renderMetrics() {
+      const playSlots = state.machineCount * 2;
+      const waitCount = Math.max(0, state.entries.length - playSlots);
+      const waitRounds = Math.ceil(waitCount / playSlots);
+      const estMins = waitCount === 0 ? 0 : waitRounds * 14;
+
+      document.getElementById('metric-count').textContent = state.entries.length;
+      document.getElementById('metric-slots').textContent = `${state.machineCount} 台机 · ${playSlots} 个上机位`;
+      document.getElementById('metric-wait').textContent = estMins === 0 ? '无需等待' : `~${estMins} 分`;
+      document.getElementById('metric-intake').textContent = state.intakeClosed ? '已暂停入队' : '开放刷卡';
+      document.getElementById('metric-intake').style.color = state.intakeClosed ? 'var(--danger)' : 'var(--success)';
+      document.getElementById('metric-refresh').textContent = `局刷 ${state.refreshCount % K_FULL_REFRESH_EVERY} / ${K_FULL_REFRESH_EVERY}`;
+      document.getElementById('tab-queue-badge').textContent = state.entries.length;
+      document.getElementById('tab-logs-badge').textContent = state.logs.length;
+      document.getElementById('guide-window-sec').textContent = Math.round(state.confirmWindowMs / 1000);
+
+      document.getElementById('closed-banner').classList.toggle('hidden', !state.intakeClosed);
+    }
+
+    function renderPendingBanner() {
+      const banner = document.getElementById('pending-banner');
+      const pIdx = pendingEntryIndex();
+      if (pIdx < 0 || !state.pending) {
+        banner.classList.add('hidden');
+        return;
+      }
+      const leftMs = Math.max(0, state.pending.expiresAt - Date.now());
+      banner.classList.remove('hidden');
+      document.getElementById('pending-banner-text').textContent =
+        `#${pIdx + 1} (${formatLabel(pIdx)}) 待确认退出：请再刷同一张卡`;
+      document.getElementById('pending-countdown').textContent = `${(leftMs / 1000).toFixed(1)}s`;
+    }
+
+    function buildRowHTML(entry, index, isPlay) {
+      const label = formatLabel(index);
+      const isPending = state.pending && state.pending.id === entry.id;
+      const elapsedMin = Math.floor((Date.now() - entry.joinedAt) / 60000);
+      const isOvertime = isPlay && elapsedMin >= 20;
+      const q = state.lookupQuery.trim().toUpperCase();
+      const isHighlighted = state.role === 'player' && q.length >= 2 && entry.tail.endsWith(q);
+
+      const kindLabel = entry.kind === 'transit' ? '交通卡' : entry.kind === 'uid' ? 'UID' : '代排';
+      const machineIndex = Math.floor(index / 2) + 1;
+
+      const classes = ['queue-row'];
+      if (isPlay) classes.push('is-play');
+      if (isPending) classes.push('is-pending');
+      if (isHighlighted) classes.push('is-highlighted');
+
+      let actionsHtml = '';
+      if (state.role === 'admin') {
+        const upDisabled = index === 0 ? 'disabled' : '';
+        const downDisabled = index === state.entries.length - 1 ? 'disabled' : '';
+        if (isPlay) {
+          actionsHtml = `
+            <div class="row-actions">
+              <button type="button" class="act-btn" data-act="delay" data-idx="${index}" ${downDisabled} title="过号延后一位">延后</button>
+              <button type="button" class="act-btn danger" data-act="remove" data-idx="${index}" data-id="${entry.id}">移出</button>
+            </div>
+          `;
+        } else {
+          actionsHtml = `
+            <div class="row-actions">
+              <button type="button" class="act-btn" data-act="up" data-idx="${index}" ${upDisabled} aria-label="上移">↑</button>
+              <button type="button" class="act-btn" data-act="down" data-idx="${index}" ${downDisabled} aria-label="下移">↓</button>
+              <button type="button" class="act-btn danger" data-act="remove" data-idx="${index}" data-id="${entry.id}">移出</button>
+            </div>
+          `;
+        }
+      }
+
+      return `
+        <li class="${classes.join(' ')}">
+          <div class="row-left">
+            <div class="rank-num mono">#${index + 1}</div>
+            <div class="card-info">
+              <div class="card-main">
+                <span class="card-tail mono">${label}</span>
+                ${isPlay ? `<span class="tag tag-play">${machineIndex}号机</span>` : ''}
+                <span class="tag ${entry.kind === 'manual' ? 'tag-manual' : ''}">${kindLabel}</span>
+                ${isPending ? '<span class="tag tag-pending">待确认退出</span>' : ''}
+                ${isOvertime ? '<span class="tag tag-overtime">可能忘退</span>' : ''}
+              </div>
+              <div class="card-sub">
+                <span>${isPlay ? '已上机' : '已等待'} ${formatElapsed(entry.joinedAt)}</span>
+                ${entry.note && state.role === 'admin' ? `<span>· ${escapeHtml(entry.note)}</span>` : ''}
+              </div>
+            </div>
+          </div>
+          ${actionsHtml}
+        </li>
+      `;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
+
+    function renderQueueLists() {
+      const playSlots = state.machineCount * 2;
+      const playList = document.getElementById('play-list');
+      const waitList = document.getElementById('wait-list');
+
+      const playEntries = state.entries.slice(0, playSlots);
+      const waitEntries = state.entries.slice(playSlots);
+
+      document.getElementById('play-panel-meta').textContent =
+        `${playEntries.length} / ${playSlots} 槽位`;
+      document.getElementById('wait-panel-meta').textContent =
+        `${waitEntries.length} 人等待`;
+
+      playList.innerHTML = playEntries.length
+        ? playEntries.map((e, i) => buildRowHTML(e, i, true)).join('')
+        : '<li class="empty-state">当前机台空闲，刷卡即可直接上机</li>';
+
+      waitList.innerHTML = waitEntries.length
+        ? waitEntries.map((e, i) => buildRowHTML(e, i + playSlots, false)).join('')
+        : '<li class="empty-state">目前无人等待，随到随打</li>';
+
+      document.getElementById('btn-next-head').disabled = state.entries.length === 0;
+
+      // Update player lookup feedback
+      const resEl = document.getElementById('lookup-result');
+      const q = state.lookupQuery.trim().toUpperCase();
+      if (state.role === 'player' && q.length >= 2) {
+        const matchIdx = state.entries.findIndex(e => e.tail.endsWith(q));
+        if (matchIdx >= 0) {
+          resEl.textContent = matchIdx < playSlots ? `你在 #${matchIdx + 1}（正在上机）` : `你在 #${matchIdx + 1}（前方 ${matchIdx} 人）`;
+        } else {
+          resEl.textContent = '未在队中';
+        }
+      } else {
+        resEl.textContent = '';
+      }
+    }
+
+    function renderLogs() {
+      const list = document.getElementById('log-list');
+      if (!state.logs.length) {
+        list.innerHTML = '<li class="empty-state">暂无操作记录</li>';
+        return;
+      }
+      list.innerHTML = state.logs.map(item => `
+        <li class="log-item">
+          <span class="log-time mono">${item.time}</span>
+          <div>
+            <span class="log-actor ${item.actor === 'admin' ? 'admin' : ''}">${item.actor === 'admin' ? '管理' : '刷卡'}</span>
+            <span>${escapeHtml(item.text)}</span>
+          </div>
+        </li>
+      `).join('');
+    }
+
+    /** 严格对齐 src/QueueDisplay.cpp 的 4.2 寸黑白墨水屏渲染逻辑 */
+    function renderEpdMirror() {
+      const playSlots = state.machineCount * 2;
+      const visible = Math.min(state.entries.length, K_VISIBLE_ROWS);
+      const pIdx = pendingEntryIndex();
+
+      document.getElementById('epd-count').textContent = state.entries.length;
+      const rowsEl = document.getElementById('epd-rows');
+      const moreEl = document.getElementById('epd-more');
+      const footerEl = document.getElementById('epd-footer');
+
+      let html = '';
+      for (let i = 0; i < visible; i++) {
+        const label = formatLabel(i);
+        const isPlay = i < playSlots;
+        const isInverted = i === pIdx;
+        const needsDivider = (i + 1 === playSlots) && (state.entries.length > playSlots) && !isInverted;
+        const cls = ['epd-row'];
+        if (isInverted) cls.push('inverted');
+        if (needsDivider) cls.push('play-divider');
+        const numStr = String(i + 1).padStart(2, ' ');
+        html += `<div class="${cls.join(' ')}"><span>${numStr}&nbsp;&nbsp;${label}</span><span>${isPlay ? 'PLAY' : ''}</span></div>`;
+      }
+      rowsEl.innerHTML = html;
+
+      if (state.entries.length > visible) {
+        moreEl.textContent = `+${state.entries.length - visible} MORE`;
+        moreEl.classList.remove('hidden');
+      } else {
+        moreEl.classList.add('hidden');
+      }
+
+      let footer = state.lastEpdMessage;
+      if (!footer) {
+        if (state.intakeClosed) footer = 'QUEUE CLOSED';
+        else footer = pIdx >= 0 ? 'TAP AGAIN TO LEAVE' : 'TAP CARD TO JOIN';
+      }
+      footerEl.textContent = footer;
+    }
+
+    function renderRoleAndTabs() {
+      const isAdmin = state.role === 'admin';
+      document.getElementById('role-admin-btn').classList.toggle('active', isAdmin);
+      document.getElementById('role-player-btn').classList.toggle('active', !isAdmin);
+
+      document.getElementById('admin-tabs').classList.toggle('hidden', !isAdmin);
+      document.getElementById('admin-action-bar').classList.toggle('hidden', !isAdmin);
+      document.getElementById('player-lookup').classList.toggle('hidden', isAdmin);
+      document.getElementById('player-guide-panel').classList.toggle('hidden', isAdmin);
+
+      const effectiveTab = isAdmin ? state.activeTab : 'queue';
+      document.getElementById('view-queue').classList.toggle('hidden', effectiveTab !== 'queue');
+      document.getElementById('view-logs').classList.toggle('hidden', effectiveTab !== 'logs');
+      document.getElementById('view-settings').classList.toggle('hidden', effectiveTab !== 'settings');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === effectiveTab);
+      });
+    }
+
+    function renderAll() {
+      renderSyncStatus();
+      renderMetrics();
+      renderPendingBanner();
+      renderRoleAndTabs();
+      renderQueueLists();
+      renderLogs();
+      renderEpdMirror();
+    }
+
+    /* ---------------- Event Bindings ---------------- */
+
+    // Role switch
+    document.getElementById('role-admin-btn').addEventListener('click', () => {
+      state.role = 'admin';
+      renderAll();
+    });
+    document.getElementById('role-player-btn').addEventListener('click', () => {
+      state.role = 'player';
+      renderAll();
+    });
+
+    // Theme switch
+    document.getElementById('theme-toggle-btn').addEventListener('click', () => {
+      const html = document.documentElement;
+      const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', next);
+      document.getElementById('theme-toggle-btn').textContent = next === 'dark' ? '浅色' : '深色';
+    });
+
+    // Tabs
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeTab = btn.dataset.tab;
+        renderRoleAndTabs();
+      });
+    });
+
+    // Player lookup
+    document.getElementById('lookup-input').addEventListener('input', e => {
+      state.lookupQuery = e.target.value;
+      renderQueueLists();
+    });
+
+    // Delegated row actions
+    document.getElementById('view-queue').addEventListener('click', e => {
+      const btn = e.target.closest('[data-act]');
+      if (!btn) return;
+      const act = btn.dataset.act;
+      const idx = Number(btn.dataset.idx);
+      if (act === 'remove') adminRemoveEntry(idx, Number(btn.dataset.id));
+      else if (act === 'up') adminMoveEntry(idx, idx - 1);
+      else if (act === 'down' || act === 'delay') adminMoveEntry(idx, idx + 1);
+    });
+
+    // Bottom admin bar
+    document.getElementById('btn-next-head').addEventListener('click', adminRemoveHead);
+    document.getElementById('btn-full-refresh').addEventListener('click', () => {
+      showToast('已触发墨水屏整屏刷新');
+      triggerEpdRefresh(null, true);
+    });
+    document.getElementById('btn-settings-refresh').addEventListener('click', () => {
+      showToast('已触发墨水屏整屏刷新');
+      triggerEpdRefresh(null, true);
+    });
+
+    // Manual add modal
+    const manualModal = document.getElementById('manual-modal');
+    const manualTailInput = document.getElementById('manual-tail-input');
+    const manualNoteInput = document.getElementById('manual-note-input');
+
+    function openManualModal() {
+      manualTailInput.value = '';
+      manualNoteInput.value = '';
+      manualModal.classList.add('open');
+      setTimeout(() => manualTailInput.focus(), 50);
+    }
+    function closeManualModal() {
+      manualModal.classList.remove('open');
+    }
+
+    document.getElementById('btn-manual-open').addEventListener('click', openManualModal);
+    document.getElementById('manual-modal-close').addEventListener('click', closeManualModal);
+    document.getElementById('manual-cancel-btn').addEventListener('click', closeManualModal);
+    manualModal.addEventListener('click', e => {
+      if (e.target === manualModal) closeManualModal();
+    });
+
+    document.getElementById('manual-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const raw = manualTailInput.value.trim();
+      if (!raw) return;
+      if (adminAddManual(raw, manualNoteInput.value)) {
+        closeManualModal();
+      }
+    });
+
+    // Settings: Machine count
+    document.getElementById('machine-count-group').addEventListener('click', e => {
+      const btn = e.target.closest('[data-machines]');
+      if (!btn) return;
+      state.machineCount = Number(btn.dataset.machines);
+      document.querySelectorAll('#machine-count-group button').forEach(b =>
+        b.classList.toggle('active', b === btn)
+      );
+      addLog('admin', `机台数量调整为 ${state.machineCount} 台（${state.machineCount * 2} 个 PLAY 位）`);
+      showToast(`已切换为 ${state.machineCount} 台机`);
+      triggerEpdRefresh(null);
+    });
+
+    // Settings: Confirm window
+    document.getElementById('confirm-window-group').addEventListener('click', e => {
+      const btn = e.target.closest('[data-ms]');
+      if (!btn) return;
+      state.confirmWindowMs = Number(btn.dataset.ms);
+      document.querySelectorAll('#confirm-window-group button').forEach(b =>
+        b.classList.toggle('active', b === btn)
+      );
+      addLog('admin', `退队确认窗口调整为 ${state.confirmWindowMs / 1000} 秒`);
+      showToast(`确认窗口已设为 ${state.confirmWindowMs / 1000} 秒`);
+      renderMetrics();
+    });
+
+    // Settings: Closed toggle
+    document.getElementById('toggle-closed').addEventListener('click', e => {
+      state.intakeClosed = !state.intakeClosed;
+      e.currentTarget.setAttribute('aria-checked', String(state.intakeClosed));
+      addLog('admin', state.intakeClosed ? '开启闭店模式（暂停新卡入队）' : '恢复开放刷卡入队');
+      showToast(state.intakeClosed ? '已暂停新卡入队' : '已恢复开放入队');
+      triggerEpdRefresh(state.intakeClosed ? 'QUEUE CLOSED' : null);
+    });
+
+    // Settings: Press-and-hold 2s to clear all
+    const holdBtn = document.getElementById('btn-hold-clear');
+    const holdProgress = document.getElementById('hold-clear-progress');
+    const holdLabel = document.getElementById('hold-clear-label');
+    let holdRaf = null;
+    let holdStart = 0;
+    const HOLD_DURATION = 2000;
+
+    function cancelHold() {
+      if (holdRaf) cancelAnimationFrame(holdRaf);
+      holdRaf = null;
+      holdProgress.style.width = '0%';
+      holdLabel.textContent = '按住 2 秒清空全部队列';
+    }
+
+    function startHold(e) {
+      e.preventDefault();
+      if (state.entries.length === 0) {
+        showToast('队列当前为空');
+        return;
+      }
+      holdStart = performance.now();
+      const tick = now => {
+        const pct = Math.min(1, (now - holdStart) / HOLD_DURATION);
+        holdProgress.style.width = `${pct * 100}%`;
+        holdLabel.textContent = `继续按住… ${((1 - pct) * 2).toFixed(1)}s`;
+        if (pct >= 1) {
+          cancelHold();
+          adminClearAll();
+        } else {
+          holdRaf = requestAnimationFrame(tick);
+        }
+      };
+      holdRaf = requestAnimationFrame(tick);
+    }
+
+    holdBtn.addEventListener('pointerdown', startHold);
+    holdBtn.addEventListener('pointerup', cancelHold);
+    holdBtn.addEventListener('pointerleave', cancelHold);
+    holdBtn.addEventListener('pointercancel', cancelHold);
+
+    // NFC Tap Simulator buttons
+    document.getElementById('sim-tap-new').addEventListener('click', () => {
+      const rand6 = String(Math.floor(100000 + Math.random() * 900000));
+      handleCardTap({ hash: `t_${rand6}`, tail: rand6, kind: 'transit' });
+    });
+
+    document.getElementById('sim-tap-collide').addEventListener('click', () => {
+      // 故意生成与队中首张卡后 4 位相同、第 5 位不同的卡，演示 labelLength() 自动扩位
+      const base = state.entries.length ? state.entries[0].tail : '518392';
+      const altPrefix = String((Number(base.slice(0, 2)) + 17) % 90 + 10);
+      const tail = altPrefix + base.slice(2);
+      handleCardTap({ hash: `t_${tail}_${Date.now()}`, tail, kind: 'transit' });
+    });
+
+    document.getElementById('sim-tap-head').addEventListener('click', () => {
+      if (!state.entries.length) {
+        showToast('队列为空，先刷一张新卡吧');
+        return;
+      }
+      const head = state.entries[0];
+      handleCardTap({ hash: head.hash, tail: head.tail, kind: head.kind });
+    });
+
+    document.getElementById('sim-tap-unsupported').addEventListener('click', () => {
+      addLog('nfc', '读到随机 UID 卡片（未设快捷交通卡），已提示 UNSUPPORTED CARD');
+      showToast('读卡器提示：UNSUPPORTED CARD');
+      triggerEpdRefresh('UNSUPPORTED CARD');
+    });
+
+    // Pending countdown & timer loop
+    setInterval(() => {
+      if (state.pending) {
+        if (Date.now() > state.pending.expiresAt) {
+          state.pending = null;
+          state.lastEpdMessage = null;
+          renderAll();
+        } else {
+          renderPendingBanner();
+        }
+      }
+    }, 100);
+
+    // Init
+    seedInitialData();
+    renderAll();
+  </script>
+</body>
+</html>
