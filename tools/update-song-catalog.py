@@ -3,7 +3,11 @@
 
 import argparse
 import json
+import re
 from pathlib import Path
+
+
+DIFFICULTIES = ("bas", "adv", "exp", "mas", "remas")
 
 
 def main():
@@ -22,6 +26,14 @@ def main():
         fields = [row.get(key) for key in ("title", "artist", "category")]
         if not all(isinstance(field, str) for field in fields) or not fields[2].strip():
             parser.error(f"song {position} must have text metadata and a non-empty category")
+        for prefix in ("lev_", "dx_lev_"):
+            levels = [row.get(prefix + difficulty) for difficulty in DIFFICULTIES]
+            for level in levels:
+                if level is not None and (not isinstance(level, str) or not re.fullmatch(r"[0-9]+\+?", level)):
+                    parser.error(f"song {position} has an invalid chart level: {level!r}")
+            while levels and levels[-1] is None:
+                levels.pop()
+            fields.append(levels)
         songs.append(json.dumps(fields, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c"))
 
     page_path = Path(__file__).resolve().parents[1] / "web" / "index.html"
