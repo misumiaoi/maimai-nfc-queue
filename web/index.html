@@ -761,6 +761,12 @@
     .song-dialog-info { color: var(--text-secondary); font-size: 13px; }
     .song-picks { margin: 0; padding-inline-start: 1.65em; }
     .song-picks li { padding: 4px 0; overflow-wrap: anywhere; }
+    .song-pick-handle { display: grid; place-items: center; flex: none; width: 40px; min-height: 40px; margin-inline-start: auto; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); cursor: grab; touch-action: none; user-select: none; }
+    .song-pick-handle:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+    .song-picks .is-drag-source .song-card { opacity: 0.65; }
+    .song-picks .is-drag-source .song-pick-handle { cursor: grabbing; }
+    .song-picks .is-drop-target .song-card { outline: 2px solid var(--text); outline-offset: 1px; }
+    .song-order-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .song-results { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
     .song-card { display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; height: auto; padding: 8px 10px; text-align: start; overflow-wrap: anywhere; border: 1.5px solid color-mix(in srgb, var(--chart-color, var(--border)) 72%, var(--text-muted)); border-radius: var(--radius-md); background: color-mix(in srgb, var(--chart-color, var(--border)) 16%, var(--surface)); }
     .song-choice:hover:not(:disabled) { background: color-mix(in srgb, var(--chart-color, var(--border)) 26%, var(--surface)); }
@@ -1337,7 +1343,9 @@
     </div>
     <div class="modal-body">
       <p id="song-turn" role="status"></p>
+      <p class="song-dialog-info" id="song-order-hint" hidden>长按右侧手柄拖动，或用 ↑ / ↓ 调整顺序。</p>
       <ol class="song-picks" id="song-picks" aria-label="出曲顺序"></ol>
+      <p class="song-order-status" id="song-order-status" role="status"></p>
       <div class="song-actions">
         <button type="button" class="mini-btn" id="song-undo">撤销上一首</button>
       </div>
@@ -3432,6 +3440,9 @@
     const songDialog = document.getElementById('song-dialog');
     const songTurn = document.getElementById('song-turn');
     const songPicks = document.getElementById('song-picks');
+    const songOrderHint = document.getElementById('song-order-hint');
+    const songOrderStatus = document.getElementById('song-order-status');
+    const songDialogBody = songPicks.closest('.modal-body');
     const songSearchField = document.getElementById('song-search-field');
     const songSearch = document.getElementById('song-search');
     const songCategory = document.getElementById('song-category');
@@ -3477,6 +3488,7 @@
     let activeSongEntryId;
     let activeSongGroupKey;
     let visibleSongLimit = songPageSize;
+    let songDrag = null;
 
     function refreshSongGroups(sched) {
       queueSongGroups = new Map();
@@ -3574,6 +3586,25 @@
       songMore.hidden = matches.length <= visibleCount;
     }
 
+    function renderSongPicks(group, picks) {
+      clearSongDrag();
+      const paired = group.limit === 4;
+      songOrderHint.hidden = picks.length < 2;
+      songPicks.innerHTML = Array.from({ length: group.limit }, (_, slot) => {
+        const pick = picks[slot];
+        const song = pick && songCatalog[pick.index];
+        const player = paired ? `${slot % 2 + 1}P · ` : '';
+        if (!song) return `<li>${player}待选</li>`;
+        const accent = pick.chart || previewSongChart(song);
+        const details = [song.artist, pick.chart?.label].filter(Boolean).map(escapeHtml).join(' · ');
+        const handle = picks.length > 1 ? `<button type="button" class="song-pick-handle" data-song-drag
+          aria-label="调整第 ${slot + 1} 首：${escapeHtml(song.title)}" aria-describedby="song-order-hint"
+          aria-keyshortcuts="ArrowUp ArrowDown" title="长按拖动"><span aria-hidden="true">⋮⋮</span></button>` : '';
+        return `<li data-song-slot="${slot}"><div class="song-card chart-${accent.difficulty}">${renderSongCover(song)}
+          <span class="song-copy"><strong>${player}${escapeHtml(song.title)}</strong><small>${details}</small></span>${handle}</div></li>`;
+      }).join('');
+    }
+
     function renderSongDialog() {
       const group = getActiveSongGroup();
       if (!group) return;
@@ -3587,18 +3618,64 @@
       songTurn.textContent = picks.length === group.limit
         ? `已选满 ${group.limit} 首`
         : `已选 ${picks.length} / ${group.limit} 首 · ${paired ? `轮到 ${nextPlayer + 1}P（${labels[nextPlayer]}）` : `请选择第 ${picks.length + 1} 首`}`;
-      songPicks.innerHTML = Array.from({ length: group.limit }, (_, slot) => {
-        const pick = picks[slot];
-        const song = pick && songCatalog[pick.index];
-        const player = paired ? `${slot % 2 + 1}P · ` : '';
-        if (!song) return `<li>${player}待选</li>`;
-        const accent = pick.chart || previewSongChart(song);
-        const details = [song.artist, pick.chart?.label].filter(Boolean).map(escapeHtml).join(' · ');
-        return `<li><div class="song-card chart-${accent.difficulty}">${renderSongCover(song)}
-          <span class="song-copy"><strong>${player}${escapeHtml(song.title)}</strong><small>${details}</small></span></div></li>`;
-      }).join('');
+      renderSongPicks(group, picks);
       songUndo.disabled = picks.length === 0;
       renderSongResults();
+    }
+
+    function reorderSongPicks(from, to) {
+      const group = getActiveSongGroup();
+      const picks = group && songSelections.get(group.key);
+      if (!picks || from === to || !picks[from] || !picks[to]) return;
+
+      const reordered = [...picks];
+      if (group.limit === 4) {
+        [reordered[from], reordered[to]] = [reordered[to], reordered[from]];
+        songOrderStatus.textContent = `已交换第 ${from + 1} 首和第 ${to + 1} 首`;
+      } else {
+        const [pick] = reordered.splice(from, 1);
+        reordered.splice(to, 0, pick);
+        songOrderStatus.textContent = `已将第 ${from + 1} 首移到第 ${to + 1} 首`;
+      }
+      songSelections.set(group.key, reordered);
+      renderSongPicks(group, reordered);
+      songPicks.querySelector(`[data-song-slot="${to}"] [data-song-drag]`)?.focus({ preventScroll: true });
+    }
+
+    function clearSongDrag() {
+      if (!songDrag) return;
+      const drag = songDrag;
+      songDrag = null;
+      clearTimeout(drag.holdTimer);
+      cancelAnimationFrame(drag.scrollFrame);
+      drag.source.classList.remove('is-drag-source');
+      drag.target?.classList.remove('is-drop-target');
+      if (drag.handle.hasPointerCapture(drag.pointerId)) drag.handle.releasePointerCapture(drag.pointerId);
+    }
+
+    function songSlotAt(x, y) {
+      const row = document.elementFromPoint(x, y)?.closest('[data-song-slot]');
+      return songPicks.contains(row) ? row : null;
+    }
+
+    function updateSongDragTarget(drag) {
+      const row = songSlotAt(drag.x, drag.y);
+      const target = row === drag.source ? null : row;
+      if (target === drag.target) return;
+      drag.target?.classList.remove('is-drop-target');
+      drag.target = target;
+      target?.classList.add('is-drop-target');
+    }
+
+    function scrollSongDrag(drag) {
+      if (songDrag !== drag) return;
+      const { top, bottom, left, right } = songDialogBody.getBoundingClientRect();
+      if (drag.x >= left && drag.x <= right) {
+        if (drag.y >= top && drag.y < top + 36) songDialogBody.scrollTop -= 6;
+        else if (drag.y <= bottom && drag.y > bottom - 36) songDialogBody.scrollTop += 6;
+      }
+      updateSongDragTarget(drag);
+      drag.scrollFrame = requestAnimationFrame(() => scrollSongDrag(drag));
     }
 
     function addSongPick(index, chart = null) {
@@ -3606,7 +3683,7 @@
       if (!group || !songCatalog[index]) return;
       const picks = songSelections.get(group.key) || [];
       if (picks.length >= group.limit || picks.some(pick => pick.index === index)) return;
-      songSelections.set(group.key, [...picks, { index, chart }]);
+      songSelections.set(group.key, [...picks, { index, chart, selectedOrder: picks.length }]);
       renderSongDialog();
       if (songSearchField.hidden) songUndo.focus();
     }
@@ -3616,6 +3693,7 @@
       if (!group) return;
       activeSongEntryId = entryId;
       activeSongGroupKey = group.key;
+      songOrderStatus.textContent = '';
       resetSongFilters();
       songDialog.showModal();
       renderSongDialog();
@@ -4381,6 +4459,64 @@
       if (event.target.matches('.song-cover img')) event.target.hidden = true;
     }, true);
 
+    songPicks.addEventListener('pointerdown', event => {
+      const handle = event.target.closest('[data-song-drag]');
+      if (!handle || !event.isPrimary || event.button !== 0 || songDrag) return;
+      const drag = {
+        pointerId: event.pointerId,
+        handle,
+        source: handle.closest('[data-song-slot]'),
+        target: null,
+        startX: event.clientX,
+        startY: event.clientY,
+        x: event.clientX,
+        y: event.clientY,
+        active: false
+      };
+      songDrag = drag;
+      handle.setPointerCapture(event.pointerId);
+      drag.holdTimer = setTimeout(() => {
+        if (songDrag !== drag) return;
+        drag.active = true;
+        drag.source.classList.add('is-drag-source');
+        scrollSongDrag(drag);
+      }, 350);
+    });
+    songPicks.addEventListener('pointermove', event => {
+      const drag = songDrag;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      if (!drag.active && Math.hypot(drag.x - drag.startX, drag.y - drag.startY) > 10) clearSongDrag();
+    });
+    songPicks.addEventListener('pointerup', event => {
+      const drag = songDrag;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      const target = drag.active && songSlotAt(event.clientX, event.clientY);
+      clearSongDrag();
+      if (target) reorderSongPicks(Number(drag.source.dataset.songSlot), Number(target.dataset.songSlot));
+    });
+    for (const eventName of ['pointercancel', 'lostpointercapture']) {
+      songPicks.addEventListener(eventName, event => {
+        if (songDrag?.pointerId === event.pointerId) clearSongDrag();
+      });
+    }
+    songPicks.addEventListener('contextmenu', event => {
+      if (event.target.closest('[data-song-drag]')) event.preventDefault();
+    });
+    songPicks.addEventListener('keydown', event => {
+      const handle = event.target.closest('[data-song-drag]');
+      if (!handle || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') || songDrag) return;
+      event.preventDefault();
+      const from = Number(handle.closest('[data-song-slot]').dataset.songSlot);
+      reorderSongPicks(from, from + (event.key === 'ArrowUp' ? -1 : 1));
+    });
+    songDialog.addEventListener('cancel', event => {
+      if (!songDrag) return;
+      event.preventDefault();
+      clearSongDrag();
+    });
+
     function applySongFilters() {
       visibleSongLimit = songPageSize;
       renderSongResults();
@@ -4420,11 +4556,12 @@
       const group = getActiveSongGroup();
       const picks = group && songSelections.get(group.key);
       if (!picks?.length) return;
-      songSelections.set(group.key, picks.slice(0, -1));
+      songSelections.set(group.key, picks.filter(pick => pick.selectedOrder !== picks.length - 1));
       renderSongDialog();
       songSearch.focus();
     });
     songDialog.addEventListener('close', () => {
+      clearSongDrag();
       renderQueue(computeSchedule());
       document.querySelector(`[data-song-entry="${activeSongEntryId}"]`)?.focus();
     });
