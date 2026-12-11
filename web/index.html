@@ -1428,6 +1428,7 @@
               <h2 class="panel-title">正在上机 <span class="tag tag-play-pill mono">PLAY</span></h2>
               <span class="panel-meta" id="play-panel-meta"></span>
             </div>
+            <div id="round-messages" role="status" hidden></div>
             <div class="machine-cards" id="play-machines"></div>
           </section>
 
@@ -1458,7 +1459,7 @@
               <div><strong>两人拼机（4 曲）：</strong>首张卡开启窗口，第二张不同的卡在窗口内刷入后共用 1 台机，计时按 4 曲（默认 <span id="guide-pair-min">14</span> 分钟）。</div>
               <div><strong>一人单刷（3 曲）：</strong>独自占用整台机台，上机即启动 3 曲倒计时（默认 <span id="guide-solo-min">10</span> 分钟），不与后方拼机。</div>
               <div><strong>固定时长包机（立即 / 未来预约）：</strong>支持单人或双人按固定时长包机；未来预约时段不占用当前散客队列，到点前将通过预留的微信接口推送提醒。</div>
-              <div><strong>退队方式：</strong>拿开卡片后在 <strong><span id="guide-window-sec">5</span> 秒内重刷</strong>退出；拼机搭档留队并转为单刷。</div>
+              <div><strong>退队方式：</strong>拿开卡片后在 <strong><span id="guide-window-sec">5</span> 秒内重刷</strong>退出。等待组的搭档留队转单刷；上机组两人一起离队。</div>
             </div>
           </section>
 
@@ -3191,6 +3192,8 @@
       role: 'admin',
       activeTab: 'queue',
       machineCount: 2,
+      machineRounds: new Map(),
+      roundMessages: new Map(),
       soloDurationMin: 10,
       pairDurationMin: 14,
       confirmWindowMs: 5000,
@@ -3415,11 +3418,11 @@
     function seedInitialData() {
       const now = Date.now();
       state.entries = [
-        { id: nextEntryId++, hash: 't_518392', tail: '518392', kind: 'transit', mode: 'solo', rentalMin: 0, partnerTail: '', wechatTarget: '', note: '单刷练准度', joinedAt: now - 5 * 60000, startedAt: now - 200 * 1000, extraSec: 0 },
-        { id: nextEntryId++, hash: 'u_94a4f1', tail: '94A4F1', kind: 'uid',     mode: 'pair', rentalMin: 0, partnerTail: '', wechatTarget: '', note: 'Mifare Aime', joinedAt: now - 8 * 60000, startedAt: now - 340 * 1000, extraSec: 0 },
-        { id: nextEntryId++, hash: 't_304912', tail: '304912', kind: 'transit', mode: 'pair', rentalMin: 0, partnerTail: '', wechatTarget: '', note: '', joinedAt: now - 7 * 60000, startedAt: now - 340 * 1000, extraSec: 0 },
-        { id: nextEntryId++, hash: 't_887741', tail: '887741', kind: 'transit', mode: 'pair', rentalMin: 0, partnerTail: '', wechatTarget: '@小A', note: '', joinedAt: now - 4 * 60000, startedAt: null, extraSec: 0 },
-        { id: nextEntryId++, hash: 't_623308', tail: '623308', kind: 'transit', mode: 'pair', rentalMin: 0, partnerTail: '', wechatTarget: '', note: '', joinedAt: now - 3 * 60000, startedAt: null, extraSec: 0 }
+        { id: nextEntryId++, hash: 't_518392', tail: '518392', kind: 'transit', mode: 'solo', rentalMin: 0, partnerTail: '', wechatTarget: '', note: '单刷练准度', joinedAt: now - 5 * 60000 },
+        { id: nextEntryId++, hash: 'u_94a4f1', tail: '94A4F1', kind: 'uid',     mode: 'pair', rentalMin: 0, partnerTail: '', wechatTarget: '', note: 'Mifare Aime', joinedAt: now - 8 * 60000 },
+        { id: nextEntryId++, hash: 't_304912', tail: '304912', kind: 'transit', mode: 'pair', rentalMin: 0, partnerTail: '', wechatTarget: '', note: '', joinedAt: now - 7 * 60000 },
+        { id: nextEntryId++, hash: 't_887741', tail: '887741', kind: 'transit', mode: 'pair', rentalMin: 0, partnerTail: '', wechatTarget: '@小A', note: '', joinedAt: now - 4 * 60000 },
+        { id: nextEntryId++, hash: 't_623308', tail: '623308', kind: 'transit', mode: 'pair', rentalMin: 0, partnerTail: '', wechatTarget: '', note: '', joinedAt: now - 3 * 60000 }
       ];
 
       for (const index of [1, 3]) {
@@ -3427,6 +3430,11 @@
         first.partnerId = second.id;
         second.partnerId = first.id;
       }
+
+      state.machineRounds = new Map([
+        [1, createMachineRound([state.entries[0]], now - 200000)],
+        [2, createMachineRound(state.entries.slice(1, 3), now - 340000)]
+      ]);
 
       // 默认 2 场未来包机预约（45 分钟后双人包机 60 分，2 小时后单人包机 30 分）
       const roundTo5Min = ts => Math.ceil(ts / 300000) * 300000;
@@ -3485,64 +3493,75 @@
       return entry.tail.slice(K_TAIL_DIGITS - len);
     }
 
+    function createMachineRound(players, startedAt = Date.now()) {
+      return { playerIds: players.map(player => player.id), startedAt, extraSec: 0 };
+    }
+
+    function machineOf(entry) {
+      if (!entry) return 0;
+      for (const [machineNo, round] of state.machineRounds) {
+        if (round.playerIds.includes(entry.id)) return machineNo;
+      }
+      return 0;
+    }
+
     function computeSchedule() {
       const now = Date.now();
-      const machines = [];
-      const waitIndices = [];
-      const activeIndexSet = new Set();
+      const byId = new Map(state.entries.map((entry, index) => [entry.id, { entry, index }]));
+      const activeIds = new Set();
+      for (const round of state.machineRounds.values()) {
+        round.playerIds.forEach(id => activeIds.add(id));
+      }
 
-      let i = 0;
-      while (i < state.entries.length && machines.length < state.machineCount) {
-        const entry = state.entries[i];
-        const paired = hasNextPartner(i);
-        const indices = paired ? [i, i + 1] : [i];
+      // 只给空机安排下一组；现有轮次不随队列顺位重排。
+      const groups = [];
+      for (let i = 0; i < state.entries.length;) {
+        const indices = hasNextPartner(i) ? [i, i + 1] : [i];
         const players = indices.map(index => state.entries[index]);
-        const earliestStart = players.reduce((start, player) => Math.min(start, player.startedAt || now), now);
-        players.forEach(player => { if (!player.startedAt) player.startedAt = earliestStart; });
-        const totalSec = Math.max(60, getEntryDurationSec(entry) + (entry.extraSec || 0));
-        const elapsedSec = Math.max(0, (now - earliestStart) / 1000);
-        machines.push({
-          machineNo: machines.length + 1,
-          mode: entry.mode === 'pair' && !paired ? 'solo' : entry.mode,
-          indices, players, startedAt: earliestStart, totalSec, elapsedSec,
-          remainingSec: totalSec - elapsedSec
-        });
-        indices.forEach(index => activeIndexSet.add(index));
+        if (!activeIds.has(players[0].id)) {
+          const mode = players.length === 1 && players[0].mode === 'pair' ? 'solo' : players[0].mode;
+          groups.push({ indices, players, mode });
+        }
         i += indices.length;
       }
 
-      while (i < state.entries.length) {
-        state.entries[i].startedAt = null;
-        waitIndices.push(i);
-        i += 1;
-      }
-
+      const machines = [];
+      const activeIndexSet = new Set();
       const machineFreeAt = [];
-      for (let m = 0; m < state.machineCount; m++) {
-        machineFreeAt.push(m < machines.length ? Math.max(0, machines[m].remainingSec) : 0);
-      }
-
-      const waitEtaSec = new Map();
-      const waitingGroups = [];
-      let w = 0;
-      while (w < waitIndices.length) {
-        const idx = waitIndices[w];
-        const entry = state.entries[idx];
-        let earliestM = 0;
-        for (let m = 1; m < machineFreeAt.length; m++) {
-          if (machineFreeAt[m] < machineFreeAt[earliestM]) earliestM = m;
+      let nextGroup = 0;
+      for (let number = 1; number <= state.machineCount; ++number) {
+        let round = state.machineRounds.get(number);
+        if (!round && nextGroup < groups.length) {
+          round = createMachineRound(groups[nextGroup++].players, now);
+          state.machineRounds.set(number, round);
         }
-        const startSec = machineFreeAt[earliestM];
+        if (!round) {
+          machineFreeAt.push(0);
+          continue;
+        }
 
-        const paired = hasNextPartner(idx);
-        const indices = paired ? [idx, idx + 1] : [idx];
-        waitingGroups.push({ mode: entry.mode === 'pair' && !paired ? 'solo' : entry.mode, indices });
-        indices.forEach(index => waitEtaSec.set(index, startSec));
-        machineFreeAt[earliestM] = startSec + getEntryDurationSec(entry);
-        w += indices.length;
+        const members = round.playerIds.map(id => byId.get(id));
+        const players = members.map(member => member.entry);
+        const indices = members.map(member => member.index);
+        const mode = players.length === 1 && players[0].mode === 'pair' ? 'solo' : players[0].mode;
+        const totalSec = Math.max(60, getEntryDurationSec(players[0]) + round.extraSec);
+        const elapsedSec = Math.max(0, (now - round.startedAt) / 1000);
+        const remainingSec = totalSec - elapsedSec;
+        machines.push({ machineNo: number, mode, indices, players, totalSec, elapsedSec, remainingSec });
+        indices.forEach(index => activeIndexSet.add(index));
+        machineFreeAt.push(Math.max(0, remainingSec));
       }
 
-      const nextJoinEtaSec = machines.length < state.machineCount ? 0 : Math.min(...machineFreeAt);
+      const nextJoinEtaSec = Math.min(...machineFreeAt);
+      const waitingGroups = groups.slice(nextGroup);
+      const waitIndices = waitingGroups.flatMap(group => group.indices);
+      const waitEtaSec = new Map();
+      for (const { indices, players } of waitingGroups) {
+        const start = Math.min(...machineFreeAt);
+        const machine = machineFreeAt.indexOf(start);
+        indices.forEach(index => waitEtaSec.set(index, start));
+        machineFreeAt[machine] += getEntryDurationSec(players[0]);
+      }
 
       return { machines, waitIndices, waitingGroups, activeIndexSet, waitEtaSec, nextJoinEtaSec };
     }
@@ -3637,21 +3656,23 @@
       if (partner) {
         delete partner.partnerId;
         partner.mode = 'solo';
-        // 两人分开后，保留已经上机的计时与加时。
-        partner.startedAt = entry.startedAt && partner.startedAt
-          ? Math.min(entry.startedAt, partner.startedAt) : entry.startedAt || partner.startedAt;
-        const first = state.entries.indexOf(entry) < state.entries.indexOf(partner) ? entry : partner;
-        partner.extraSec = first.extraSec;
       }
       delete entry.partnerId;
       return partner;
     }
 
-    function pairQueueEntries(a, b) {
-      const first = Math.min(state.entries.indexOf(a), state.entries.indexOf(b));
-      const second = Math.max(state.entries.indexOf(a), state.entries.indexOf(b));
-      const [later] = state.entries.splice(second, 1);
-      state.entries.splice(first + 1, 0, later);
+    function pairQueueEntries(a, b, machineNo, now) {
+      if (machineNo) {
+        splitPair(b);
+        state.entries.splice(state.entries.indexOf(b), 1);
+        state.entries.splice(state.entries.indexOf(a) + 1, 0, b);
+        state.machineRounds.set(machineNo, createMachineRound([a, b], now));
+      } else {
+        const first = Math.min(state.entries.indexOf(a), state.entries.indexOf(b));
+        const second = Math.max(state.entries.indexOf(a), state.entries.indexOf(b));
+        const [later] = state.entries.splice(second, 1);
+        state.entries.splice(first + 1, 0, later);
+      }
       a.partnerId = b.id;
       b.partnerId = a.id;
       a.mode = b.mode = 'pair';
@@ -3667,7 +3688,13 @@
       });
     }
 
-    function notifyJoined(entry, partner, sched) {
+    function notifyJoined(entry, partner, sched, machineNo = 0) {
+      if (machineNo) {
+        notifyQueue('queue_joined', entry,
+          `你已加入和 ${queueLabel(partner)} 的拼机，现在可到 ${machineNo} 号机上机。`,
+          { machine: machineNo, partnerTicket: partner.id });
+        return;
+      }
       const index = state.entries.indexOf(entry);
       const expected = new Date(Date.now() + Math.ceil(sched.waitEtaSec.get(index) || 0) * 1000);
       const when = `预计 ${expected.toTimeString().slice(0, 5)} 轮到`;
@@ -3705,7 +3732,7 @@
       const entry = {
         id: nextEntryId++, hash: card.hash, tail: card.tail, kind: card.kind,
         mode: 'solo', rentalMin: 0, partnerTail: '', wechatTarget: card.wechatTarget || '',
-        note: card.note || '', joinedAt: now, startedAt: null, extraSec: 0
+        note: card.note || '', joinedAt: now
       };
       state.entries.push(entry);
       return entry;
@@ -3721,6 +3748,7 @@
         const alreadyQueued = !!entry;
         if (!entry) entry = appendTappedCard(card, now);
         if (!entry) return;
+        computeSchedule();
         openCardWindow(entry, now);
         const label = queueLabel(entry);
         addLog('nfc', alreadyQueued ? `${label} 开启刷卡窗口` : `${label} 已加入队列`);
@@ -3734,6 +3762,11 @@
         if (!window.armed.has(entry.id)) {
           window.armed.add(entry.id);
           triggerEpdRefresh(`@${entry.id}: RE-TAP TO LEAVE`);
+          return;
+        }
+        const machineNo = machineOf(entry);
+        if (machineNo) {
+          finishMachine(machineNo, 'nfc');
           return;
         }
         const label = queueLabel(entry);
@@ -3756,35 +3789,47 @@
         return;
       }
 
-      if (!window.allowPair || (entry && (entry.partnerId || entry.mode.startsWith('rental_')))) {
+      const first = state.entries.find(candidate => candidate.id === window.ids[0]);
+      const machineNo = machineOf(first);
+      const occupied = machineOf(entry);
+      if (!window.allowPair || occupied || (entry && ((!machineNo && entry.partnerId) || entry.mode.startsWith('rental_')))) {
         state.tapWarning = window.ids.length === 2
           ? '第三张卡已拦截 · 蜂鸣三声 · 原拼机成员保留。'
-          : '本窗口无法接纳这张卡 · 蜂鸣三声 · 队列保持原样。';
+          : occupied ? `这张卡已在 ${occupied} 号机上机 · 蜂鸣三声。`
+            : '本窗口无法接纳这张卡 · 蜂鸣三声 · 队列保持原样。';
         addLog('nfc', state.tapWarning);
         triggerEpdRefresh('PAIR WINDOW: CARD REJECTED');
         return;
       }
 
-      const first = state.entries.find(candidate => candidate.id === window.ids[0]);
       if (!entry) entry = appendTappedCard(card, now);
       if (!entry) return;
-      pairQueueEntries(first, entry);
+      pairQueueEntries(first, entry, machineNo, now);
       window.ids.push(entry.id);
       window.armed.add(entry.id);
       window.allowPair = false;
       state.tapWarning = '';
-      const message = `${queueLabel(first)} 与 ${queueLabel(entry)} 已组成拼机。`;
+      const message = machineNo
+        ? `${queueLabel(first)} 与 ${queueLabel(entry)} 在 ${machineNo} 号机开始新一轮拼机，倒计时已重置。`
+        : `${queueLabel(first)} 与 ${queueLabel(entry)} 已组成拼机。`;
       addLog('nfc', message);
       showToast(message);
       const sched = computeSchedule();
-      notifyJoined(first, entry, sched);
-      notifyJoined(entry, first, sched);
+      notifyJoined(first, entry, sched, machineNo);
+      notifyJoined(entry, first, sched, machineNo);
+      // 同一张卡入场时已收到拼机上机提示；只订阅「轮到」仍会收到上机通知。
+      if (machineNo && state.wechat.events.queue_joined) activeNoticeIds.add(entry.id);
       triggerEpdRefresh(`PAIR @${first.id} + @${entry.id}`);
     }
 
     function adminRemoveEntry(index, expectedId) {
       const entry = state.entries[index];
       if (!entry || entry.id !== expectedId) { showToast('队列已变化，请确认后重试'); return; }
+      const machineNo = machineOf(entry);
+      if (machineNo) {
+        finishMachine(machineNo, 'admin');
+        return;
+      }
       const label = formatLabel(index);
       splitPair(entry);
       state.entries.splice(index, 1);
@@ -3795,35 +3840,37 @@
       triggerEpdRefresh(index === 0 ? 'HEAD REMOVED' : `REMOVED #${index + 1}`);
     }
 
-    function adminFinishMachine(machineNo) {
-      const sched = computeSchedule();
-      const machine = sched.machines.find(m => m.machineNo === machineNo);
-      if (!machine) return;
-      const labels = machine.indices.map(idx => formatLabel(idx)).join(' & ');
-      const idSet = new Set(machine.players.map(p => p.id));
-      state.entries = state.entries.filter(e => !idSet.has(e.id));
+    function finishMachine(machineNo, actor) {
+      const round = state.machineRounds.get(machineNo);
+      if (!round) return;
+      const idSet = new Set(round.playerIds);
+      const players = state.entries.filter(entry => idSet.has(entry.id));
+      const message = `${machineNo} 号机本轮结束，${players.map(queueLabel).join('、')} 已离队。`;
+      state.roundMessages.set(machineNo, { message, until: Date.now() + 8000 });
+      state.machineRounds.delete(machineNo);
+      state.entries = state.entries.filter(entry => !idSet.has(entry.id));
       if (state.pending?.ids.some(id => idSet.has(id))) closeCardWindow();
-      addLog('admin', `${machineNo} 号机下机（${labels}）`);
-      showToast(`${machineNo} 号机已完成下机`);
-      triggerEpdRefresh(`M${machineNo} FINISHED`);
+      addLog(actor, message);
+      showToast(message);
+      players.forEach(entry => notifyQueue('queue_left', entry,
+        `你在 ${machineNo} 号机的一轮已结束，已退出舞萌排队。`, { machine: machineNo }));
+      triggerEpdRefresh(`M${machineNo} END ${players.map(entry => `@${entry.id}`).join(' + ')}`);
     }
 
     function adminExtendMachine(machineNo, addMin) {
-      const sched = computeSchedule();
-      const machine = sched.machines.find(m => m.machineNo === machineNo);
-      if (!machine) return;
-      machine.players.forEach(p => { p.extraSec = (p.extraSec || 0) + addMin * 60; });
+      const round = state.machineRounds.get(machineNo);
+      if (!round) return;
+      round.extraSec += addMin * 60;
       addLog('admin', `${machineNo} 号机延长时间 +${addMin} 分钟`);
       showToast(`${machineNo} 号机已加时 +${addMin} 分钟`);
       renderAll();
     }
 
     function adminResetMachineTimer(machineNo) {
-      const sched = computeSchedule();
-      const machine = sched.machines.find(m => m.machineNo === machineNo);
-      if (!machine) return;
-      const now = Date.now();
-      machine.players.forEach(p => { p.startedAt = now; p.extraSec = 0; });
+      const round = state.machineRounds.get(machineNo);
+      if (!round) return;
+      round.startedAt = Date.now();
+      round.extraSec = 0;
       addLog('admin', `重置 ${machineNo} 号机倒计时`);
       showToast(`${machineNo} 号机倒计时已重新开始`);
       renderAll();
@@ -3851,6 +3898,8 @@
       if (!state.entries.length) { showToast('现场队列当前为空'); return; }
       const n = state.entries.length;
       state.entries = [];
+      state.machineRounds.clear();
+      state.roundMessages.clear();
       closeCardWindow();
       addLog('admin', `管理员清空了全部现场队列（共 ${n} 条）`);
       showToast('已清空全部现场队列');
@@ -3874,13 +3923,11 @@
         partnerTail: b.partnerTail,
         wechatTarget: b.wechatTarget || '',
         note: b.note ? `[预约核销] ${b.note}` : '预约包机核销上机',
-        joinedAt: now,
-        startedAt: null,
-        extraSec: 0
+        joinedAt: now
       };
       // 插入到当前正在运行的机台之后的第一位（或如果已有空机台，直接上机！）
       const sched = computeSchedule();
-      const insertAt = sched.activeIndexSet.size;
+      const insertAt = sched.waitIndices[0] ?? state.entries.length;
       state.entries.splice(insertAt, 0, entry);
       const tailDisplay = b.partnerTail ? `${b.tail.slice(-4)} + ${b.partnerTail}` : b.tail.slice(-4);
       addLog('admin', `核销预约包机 ${tailDisplay}（${describeMode(b)}）进入现场队列`);
@@ -3961,18 +4008,54 @@
       document.getElementById('closed-banner').classList.toggle('hidden', !state.intakeClosed);
     }
 
+    function renderRoundMessages() {
+      const container = document.getElementById('round-messages');
+      for (const [machineNo, notice] of state.roundMessages) {
+        if (Date.now() >= notice.until) state.roundMessages.delete(machineNo);
+      }
+      const html = [...state.roundMessages.values()].map(notice =>
+        `<p class="machine-hint">${escapeHtml(notice.message)}</p>`
+      ).join('');
+      if (container.innerHTML !== html) container.innerHTML = html;
+      container.hidden = !html;
+    }
+
+    function currentWindowMachine() {
+      const first = state.entries.find(entry => entry.id === state.pending?.ids[0]);
+      return machineOf(first);
+    }
+
+    function renderMachineWindows() {
+      const machineNo = currentWindowMachine();
+      for (const hint of document.querySelectorAll('[data-machine-window]')) {
+        const show = Number(hint.dataset.machineWindow) === machineNo;
+        hint.hidden = !show;
+        if (!show) continue;
+        const remaining = Math.max(0, (state.pending.expiresAt - Date.now()) / 1000).toFixed(1);
+        const message = state.tapWarning || (state.pending.allowPair
+          ? '邀请搭档；同卡重刷结束本轮。'
+          : '确认下机后，本轮所有玩家一起离队。');
+        hint.textContent = `${message} 剩余 ${remaining}s`;
+      }
+    }
+
     function renderPendingBanner() {
       const banner = document.getElementById('pending-banner');
       const warning = document.getElementById('tap-warning');
-      warning.textContent = state.tapWarning;
+      if (warning.textContent !== state.tapWarning) warning.textContent = state.tapWarning;
       warning.classList.toggle('hidden', !state.tapWarning);
       const window = state.pending;
       banner.classList.toggle('hidden', !window);
+      renderMachineWindows();
       if (!window) return;
       const members = window.ids.map(id => state.entries.find(entry => entry.id === id));
       const labels = members.filter(Boolean).map(queueLabel).join(' 与 ');
+      const machineNo = currentWindowMachine();
       let hint = '当前窗口仅处理留队玩家的退队，其他卡请等窗口结束。';
-      if (window.ids.length === 2) hint = '拼机窗口：同卡重刷退出，第三张卡需等待。';
+      if (machineNo) hint = window.allowPair
+        ? `${machineNo} 号机邀请搭档；同卡重刷结束本轮。`
+        : `${machineNo} 号机：任一成员确认下机后，本轮所有玩家一起离队。`;
+      else if (window.ids.length === 2) hint = '拼机窗口：同卡重刷退出，第三张卡需等待。';
       else if (window.allowPair) hint = '同卡重刷退出；不同卡刷入拼机。';
       document.getElementById('pending-banner-text').textContent = `${labels} · ${hint}`;
       const leftMs = Math.max(0, window.expiresAt - Date.now());
@@ -4269,6 +4352,9 @@
         ? `@${entry.id} ${label} + ${entry.partnerTail}`
         : `@${entry.id} ${label}`;
       const isPending = state.pending?.armed.has(entry.id);
+      const pendingLabel = state.pending?.allowPair
+        ? (isPlay ? '邀请搭档／结束本轮' : '可拼机／退队')
+        : (isPlay ? '待确认下机' : '待确认退出');
       const q = state.lookupQuery.trim().toUpperCase();
       const isHighlighted = state.role === 'player' && q.length >= 2 &&
         (entry.tail.endsWith(q) || (entry.partnerTail && entry.partnerTail.endsWith(q)));
@@ -4316,7 +4402,7 @@
                 <span class="card-tail mono">${escapeHtml(displayTail)}</span>
                 <span class="tag ${modeTagClass(entry.mode)}">${describeMode(entry)}</span>
                 <span class="tag ${entry.kind === 'manual' ? 'tag-manual' : ''}">${kindLabel}</span>
-                ${isPending ? `<span class="tag tag-pending">${state.pending.allowPair ? '可拼机／退队' : '待确认退出'}</span>` : ''}
+                ${isPending ? `<span class="tag tag-pending">${pendingLabel}</span>` : ''}
               </div>
               <div class="card-sub">${subParts.map(s => `<span>${s}</span>`).join('<span>·</span>')}</div>
             </div>
@@ -4390,6 +4476,7 @@
               <div class="progress-track">
                 <div class="progress-fill ${progressClass}" data-progress-machine="${m.machineNo}" style="width:${pct.toFixed(1)}%"></div>
               </div>
+              <p class="machine-hint" data-machine-window="${m.machineNo}" hidden></p>
               <ul class="queue-list">${rowsHtml}</ul>
             </div>
           `;
@@ -4405,6 +4492,8 @@
 
       document.getElementById('btn-next-head').disabled = state.entries.length === 0;
       renderLookupResult(sched);
+      renderMachineWindows();
+      renderRoundMessages();
     }
 
     function renderReservations() {
@@ -4626,6 +4715,7 @@
     }
 
     function tickCountdowns() {
+      renderRoundMessages();
       const sched = computeSchedule();
       sched.machines.forEach(m => {
         const pill = document.querySelector(`[data-countdown-machine="${m.machineNo}"]`);
@@ -4868,7 +4958,7 @@
           state.entries.push({
             id: nextEntryId++, hash: `m_${Date.now()}`, tail, kind: 'manual',
             mode: modalSelectedMode, rentalMin, partnerTail, wechatTarget, note,
-            joinedAt: Date.now(), startedAt: null, extraSec: 0
+            joinedAt: Date.now()
           });
           addLog('admin', `将预约 ${tail.slice(-4)} 转为现场队列（${describeMode({ mode: modalSelectedMode, rentalMin })}）`);
           showToast('已转为现场队列');
@@ -4896,6 +4986,10 @@
         const idx = state.entries.findIndex(item => item.id === modalEditingId);
         if (idx < 0) { closeEntryModal(); return; }
         const entry = state.entries[idx];
+        if (machineOf(entry) && (isFuture || entry.mode !== modalSelectedMode)) {
+          showToast('请先结束本轮，再调整排机模式或改为预约。');
+          return;
+        }
         if (isFuture) {
           const ts = new Date(modalDatetimeInput.value).getTime();
           if (Number.isNaN(ts)) { showToast('请选择有效的预约时间'); return; }
@@ -4928,7 +5022,6 @@
           entry.partnerTail = partnerTail;
           entry.wechatTarget = wechatTarget;
           entry.note = note;
-          entry.extraSec = 0;
           addLog('admin', `调整 #${idx + 1} (${formatLabel(idx)}) 为「${describeMode(entry)}」`);
           showToast(`已更新为 ${describeMode(entry)}`);
           triggerEpdRefresh(null);
@@ -4986,9 +5079,7 @@
         partnerTail,
         wechatTarget,
         note,
-        joinedAt: Date.now(),
-        startedAt: null,
-        extraSec: 0
+        joinedAt: Date.now()
       };
       state.entries.push(entry);
       const pos = state.entries.length;
@@ -5257,7 +5348,7 @@
       const mBtn = e.target.closest('[data-mact]');
       if (mBtn) {
         const mno = Number(mBtn.dataset.mno);
-        if (mBtn.dataset.mact === 'finish') adminFinishMachine(mno);
+        if (mBtn.dataset.mact === 'finish') finishMachine(mno, 'admin');
         else if (mBtn.dataset.mact === 'extend') adminExtendMachine(mno, 5);
         else if (mBtn.dataset.mact === 'reset') adminResetMachineTimer(mno);
         return;
@@ -5374,7 +5465,14 @@
     }
 
     bindSegmented('machine-count-group', 'machines', val => {
-      state.machineCount = Number(val);
+      const nextCount = Number(val);
+      if ([...state.machineRounds.keys()].some(number => number > nextCount)) {
+        document.querySelectorAll('#machine-count-group [data-machines]').forEach(button =>
+          button.classList.toggle('active', Number(button.dataset.machines) === state.machineCount));
+        showToast('请先结束要关闭的机台上的本轮。');
+        return;
+      }
+      state.machineCount = nextCount;
       addLog('admin', `机台数量调整为 ${state.machineCount} 台`);
       showToast(`已切换为 ${state.machineCount} 台机`);
       triggerEpdRefresh(null);
