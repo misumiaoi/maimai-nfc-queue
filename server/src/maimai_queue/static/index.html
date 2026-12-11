@@ -18,6 +18,7 @@
   <div class="nav-label">工作空间</div>
   <nav aria-label="管理导航">
     <button data-view="queue" class="nav-item active" aria-current="page"><span aria-hidden="true">☷</span> 排卡总览</button>
+    <button data-view="songs" class="nav-item"><span aria-hidden="true">♪</span> 本局选曲</button>
     <button data-view="device" class="nav-item"><span aria-hidden="true">▣</span> 设备连接</button>
     <button data-view="history" class="nav-item"><span aria-hidden="true">◷</span> 操作记录</button>
   </nav>
@@ -28,7 +29,7 @@
   <header class="topbar"><div><span class="eyebrow">WORKSPACE</span><span class="breadcrumb">我的排卡器</span></div><span class="admin-badge">管理员</span></header>
   <div class="content">
   <div id="demo-banner" class="demo-banner" hidden>演示模式 · 当前是模拟设备，操作不会影响真实排卡器。</div>
-  <div class="page-heading"><div><div class="eyebrow">GOOD GAMES, FAIR TURNS.</div><h1 id="page-title">排卡总览</h1><p class="muted">每一次刷卡，都有自己的位置。</p></div><button id="refresh" class="secondary">刷新数据</button></div>
+  <div class="page-heading"><div><div class="eyebrow">GOOD GAMES, FAIR TURNS.</div><h1 id="page-title">排卡总览</h1><p id="page-blurb" class="muted">每一次刷卡，都有自己的位置。</p></div><button id="refresh" class="secondary">刷新数据</button></div>
   <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
   <section id="view-queue">
     <div class="stats">
@@ -49,8 +50,39 @@
           <div class="divider"></div><button id="clear-queue" class="danger" disabled>清空队列</button><p class="hint">清除所有排卡，需再次确认。</p>
           <div id="action-status" class="action-status" aria-live="polite">连接设备后可进行管理操作</div>
         </article>
+        <article class="panel actions-panel song-preview"><div class="eyebrow">BEFORE PLAY</div><h2>本局选曲</h2><p id="queue-song-summary">上机前可以先选歌。单人 3 首，双人按 A、B、A、B 交替。</p><ol id="queue-song-list" class="preview-list"></ol><button id="open-songs" class="secondary" type="button">打开选曲</button></article>
         <article class="tip-card"><span class="eyebrow">KEEP IT FAIR</span><h3>轮到下一组了吗？</h3><p>请先与现场玩家确认。网页上的“优先上机”不代表设备已经检测到游戏开局或结束。</p></article>
       </div>
+    </div>
+  </section>
+  <section id="view-songs" hidden>
+    <div class="songs-layout">
+      <article class="panel songs-panel">
+        <div class="eyebrow">SET LIST</div>
+        <h2>上机前选歌</h2>
+        <p class="hint">单人连续选 3 首。双人轮流，一次一首，共 4 首，顺序是玩家 A、玩家 B、玩家 A、玩家 B。</p>
+        <div class="mode-switch" role="group" aria-label="选曲模式">
+          <button id="mode-solo" type="button" aria-pressed="true">单人 · 3 首</button>
+          <button id="mode-duo" type="button" aria-pressed="false">双人 · 4 首</button>
+        </div>
+        <p id="turn-banner" class="turn-banner" aria-live="polite">单人选曲 · 请选择第 1 / 3 首</p>
+        <ol id="turn-order" class="turn-order"></ol>
+        <p id="queue-changed" class="changed-note" hidden>队首卡片已变化，这组选曲仍对应开始时的卡片。</p>
+        <ol id="slot-list" class="slot-list"></ol>
+        <p id="song-error" role="alert"></p>
+        <div class="song-actions">
+          <button id="undo-pick" class="secondary" type="button">撤销上一首</button>
+          <button id="clear-picks" class="secondary" type="button">清空选曲</button>
+          <button id="bind-labels" class="secondary" type="button" hidden>改为当前队首</button>
+        </div>
+        <p class="catalog-note" id="catalog-note">选曲只保存在管理页，不会改动排卡器里的队列。</p>
+      </article>
+      <article class="panel search-panel">
+        <label for="song-query">搜索歌名或曲师</label>
+        <input id="song-query" autocomplete="off" placeholder="例如 HOT LIMIT、光吉、ロボット">
+        <p id="song-search-status" class="hint">输入歌名或曲师，从国服曲库里选择。</p>
+        <div id="song-results"></div>
+      </article>
     </div>
   </section>
   <section id="view-device" hidden><article class="panel detail-panel"><h2>设备连接</h2><p>使用 USB 数据线将 ESP32 连接到运行 Python 服务的电脑。</p><dl id="device-details"></dl><div class="divider"></div><h3>QQ 通知</h3><p>尚未接入。当前版本先打通实体排卡器与管理网页；不发送 QQ 消息。</p></article></section>

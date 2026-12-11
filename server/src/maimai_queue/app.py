@@ -5,6 +5,7 @@ import secrets
 import threading
 import time
 from contextlib import asynccontextmanager
+from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
@@ -12,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from .service import DemoDevice, SerialDevice, Store
+from .songs import Catalog, describe_preselect
 
 STATIC = Path(__file__).with_name("static")
 
@@ -26,6 +28,13 @@ class Command(BaseModel):
     action: str
     boot: str = Field(pattern=r"^[0-9a-f]{16}$")
     revision: int = Field(ge=0, le=0xFFFFFFFF)
+
+
+class Preselect(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["mode", "pick", "undo", "clear", "bind"]
+    mode: Literal["solo", "duo"] | None = None
+    song_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{16}$")
 
 
 def create_app(store=None, admin_token=None, demo=None, port=None):
@@ -44,6 +53,11 @@ def create_app(store=None, admin_token=None, demo=None, port=None):
     sessions = {}
     session_lock = threading.Lock()
     secure_cookie = os.getenv("MAIMAI_SECURE_COOKIE") == "1"
+    catalog = Catalog()
+
+    def preselect_view():
+        record, entries = store.preselect_snapshot()
+        return describe_preselect(record, entries, catalog)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -112,7 +126,24 @@ def create_app(store=None, admin_token=None, demo=None, port=None):
 
     @app.get("/api/state", dependencies=[Depends(require_user)])
     def state():
-        return {**store.state(), "demo": demo}
+        return {**store.state(), "demo": demo, "preselect": preselect_view()}
+
+    @app.get("/api/songs", dependencies=[Depends(require_user)])
+    def songs(q: str = "", limit: int = 15):
+        return {"query": q, "results": catalog.search(q, limit), "catalog": catalog.meta}
+
+    @app.post("/api/preselect", dependencies=[Depends(require_user)])
+    def preselect(body: Preselect):
+        if body.action == "pick":
+            if not catalog.get(body.song_id or ""):
+                raise HTTPException(404, "unknown_song")
+        try:
+            record, entries = store.apply_preselect(body.action, body.mode, body.song_id)
+        except ValueError as exc:
+            code = str(exc)
+            status = 409 if code in ("set_full", "nothing_to_undo") else 400
+            raise HTTPException(status, code) from exc
+        return describe_preselect(record, entries, catalog)
 
     @app.post("/api/commands", status_code=202, dependencies=[Depends(require_user)])
     def command(body: Command):
