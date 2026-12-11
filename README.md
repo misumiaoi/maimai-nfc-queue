@@ -118,7 +118,7 @@ bash test/run.sh
 
 ### 3. 网页原型预览与 Cloudflare Pages 部署
 - **本地预览**：直接用浏览器打开 `web/index.html` 即可体验全部交互。
-- **更新曲库**：初始数据来自 [maimaiDX-CN-songs-database 的 maidata.json](https://github.com/misumiaoi/maimaiDX-CN-songs-database/blob/f4b416f951ad327faee7d8eca9fdb661807078a2/maidata.json)。拉取新的数据后运行 `python3 tools/update-song-catalog.py /path/to/maidata.json`，将歌名、曲师、分类及谱面等级更新到单文件页面，可离线搜索。
+- **更新曲库**：下载 [SaltMeta 的分地区元数据](https://meta.salt.realtvop.top/meta.next.unformatted.json)，再运行 `python3 tools/update-song-catalog.py /path/to/meta.next.unformatted.json`。脚本把国服标准谱和 DX 谱的曲名、曲师、分类及等级写入单文件页面，可离线搜索。封面按曲目编号从 [SaltMeta](https://github.com/realtvop/SaltMeta) 加载。
 - **Cloudflare Pages 线上部署**：
   1. 在 Cloudflare Dashboard 选择 **Workers & Pages → Pages → Connect to Git** 关联本仓库。
   2. **Framework preset** 选 `None`，**Build command** 留空，**Build output directory** 填 `web`。

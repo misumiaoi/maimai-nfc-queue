@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Embed searchable metadata from maimaiDX-CN-songs-database in the queue page."""
+"""Embed SaltMeta's mainland China songs and charts in the queue page."""
 
 import argparse
 import json
@@ -7,34 +7,65 @@ import re
 from pathlib import Path
 
 
-DIFFICULTIES = ("bas", "adv", "exp", "mas", "remas")
+CATEGORIES = {
+    "POPS＆アニメ": "流行&动漫",
+    "niconico＆ボーカロイド": "niconico＆VOCALOID™",
+    "東方Project": "东方Project",
+    "ゲーム＆バラエティ": "其他游戏",
+    "maimai": "舞萌",
+    "オンゲキ＆CHUNITHM": "音击/中二节奏",
+}
+
+
+def project_song(song):
+    charts = {"sd": [None] * 5, "dx": [None] * 5}
+    for chart in song["charts"]:
+        region = chart["regions"].get("cn")
+        chart_type = chart["type"]
+        slot = chart["difficulty"]
+        if not region or chart_type not in charts or not 0 <= slot < 5:
+            continue
+        level = region["level"]
+        if not isinstance(level, str) or not re.fullmatch(r"[0-9]+\+?", level):
+            raise ValueError(f"invalid CN chart level {level!r}")
+        if charts[chart_type][slot] is not None:
+            raise ValueError(f"duplicate CN chart for {chart_type} difficulty {slot}")
+        charts[chart_type][slot] = level
+
+    if not any(level is not None for levels in charts.values() for level in levels):
+        return None
+
+    song_id, title, artist = (song[key] for key in ("id", "title", "artist"))
+    if type(song_id) is not int or not 0 <= song_id < 10000:
+        raise ValueError(f"invalid cover ID {song_id!r}")
+    if not isinstance(title, str) or not isinstance(artist, str):
+        raise ValueError("title and artist must be strings")
+    for levels in charts.values():
+        while levels and levels[-1] is None:
+            levels.pop()
+    return [title, artist, CATEGORIES[song["category"]], charts["sd"], charts["dx"], song_id]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("catalog", type=Path, help="Path to the database's maidata.json")
+    parser.add_argument("catalog", type=Path, help="Path to SaltMeta's meta.next.unformatted.json")
     args = parser.parse_args()
 
-    rows = json.loads(args.catalog.read_text(encoding="utf-8"))
+    data = json.loads(args.catalog.read_text(encoding="utf-8"))
+    rows = data.get("musics") if isinstance(data, dict) else None
     if not isinstance(rows, list) or not rows:
-        parser.error("expected a non-empty array of songs")
+        parser.error("expected a SaltMeta object with a non-empty musics array")
 
     songs = []
     for position, row in enumerate(rows, start=1):
-        if not isinstance(row, dict):
-            parser.error(f"song {position} must be an object")
-        fields = [row.get(key) for key in ("title", "artist", "category")]
-        if not all(isinstance(field, str) for field in fields) or not fields[2].strip():
-            parser.error(f"song {position} must have text metadata and a non-empty category")
-        for prefix in ("lev_", "dx_lev_"):
-            levels = [row.get(prefix + difficulty) for difficulty in DIFFICULTIES]
-            for level in levels:
-                if level is not None and (not isinstance(level, str) or not re.fullmatch(r"[0-9]+\+?", level)):
-                    parser.error(f"song {position} has an invalid chart level: {level!r}")
-            while levels and levels[-1] is None:
-                levels.pop()
-            fields.append(levels)
-        songs.append(json.dumps(fields, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c"))
+        try:
+            fields = project_song(row)
+        except (KeyError, TypeError, ValueError) as error:
+            parser.error(f"invalid SaltMeta song at position {position}: {error}")
+        if fields:
+            songs.append(json.dumps(fields, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c"))
+    if not songs:
+        parser.error("no supported CN charts found")
 
     page_path = Path(__file__).resolve().parents[1] / "web" / "index.html"
     page = page_path.read_text(encoding="utf-8")
