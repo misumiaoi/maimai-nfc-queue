@@ -49,8 +49,10 @@ void QueueDisplay::begin() {
 }
 
 void QueueDisplay::render(const QueueManager& queue, const char* message) {
-  const bool full = (refreshCount_ % config::kFullRefreshEvery) == 0;
-  ++refreshCount_;
+  const bool fullDue = (refreshCount_ % config::kFullRefreshEvery) == 0;
+  const bool full = fullDue && !queue.hasPending();
+  // 窗口内只局部刷新，避免一次完整刷新占掉几秒；窗口结束再补做。
+  if (full || !fullDue) ++refreshCount_;
 
   if (full) {
     g_epd.setFullWindow();
@@ -85,22 +87,24 @@ void QueueDisplay::drawQueue(const QueueManager& queue, const char* message) {
            GxEPD_BLACK, text);
   g_epd.drawLine(0, kHeaderHeight - 4, width, kHeaderHeight - 4, GxEPD_BLACK);
 
-  const size_t playSlots = static_cast<size_t>(config::kMachineCount) * 2;
+  const size_t playSlots = queue.playingCount(config::kMachineCount);
   const size_t visible = queue.size() < config::kVisibleRows ? queue.size() : config::kVisibleRows;
-  const int pending = queue.pendingIndex();
 
   for (size_t i = 0; i < visible; ++i) {
     const int top = kHeaderHeight + static_cast<int>(i) * kRowHeight;
     const int baseline = top + 24;
-    const bool inverted = static_cast<int>(i) == pending;
+    const bool inverted = queue.isPending(i);
     const uint16_t fg = inverted ? GxEPD_WHITE : GxEPD_BLACK;
 
     if (inverted) g_epd.fillRect(0, top, width, kRowHeight, GxEPD_BLACK);
 
     char label[kTailDigits + 1];
     queue.label(i, label);
-    snprintf(text, sizeof(text), "%2u  %s", static_cast<unsigned>(i + 1), label);
-    drawText(&FreeMonoBold18pt7b, 8, baseline, fg, text);
+    const int partner = queue.partnerIndex(i);
+    const char* mode = partner < 0 ? "SOLO" : (partner > static_cast<int>(i) ? "DUO 1" : "DUO 2");
+    snprintf(text, sizeof(text), "%2u @%02u %s %s", static_cast<unsigned>(i + 1),
+             static_cast<unsigned>(queue.ticket(i)), label, mode);
+    drawText(&FreeMonoBold12pt7b, 8, baseline, fg, text);
 
     if (i < playSlots) {
       drawText(&FreeMonoBold18pt7b, width - 8 - textWidth(&FreeMonoBold18pt7b, "PLAY"),
@@ -120,7 +124,7 @@ void QueueDisplay::drawQueue(const QueueManager& queue, const char* message) {
   g_epd.drawLine(0, kFooterY - 18, width, kFooterY - 18, GxEPD_BLACK);
   const char* footer = message;
   if (footer == nullptr) {
-    footer = queue.hasPending() ? "TAP AGAIN TO LEAVE" : "TAP CARD TO JOIN";
+    footer = queue.hasPending() ? "RE-TAP TO LEAVE" : "TAP CARD TO JOIN";
   }
   drawText(&FreeMonoBold12pt7b, 8, kFooterY, GxEPD_BLACK, footer);
 }

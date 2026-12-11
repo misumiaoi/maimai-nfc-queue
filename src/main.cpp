@@ -20,20 +20,6 @@ Buzzer g_buzzer;
 TapGate g_gate(config::kRemovalMisses, config::kSameCardCooldownMs);
 uint64_t g_salt = 0;
 
-/** 刷卡被确认时短鸣一声；队列已满是错误，短鸣三声。 */
-void beepForTap(TapOutcome outcome) {
-  switch (outcome) {
-    case TapOutcome::QueueFull:
-      g_buzzer.beep(config::kBeepsError);
-      break;
-    case TapOutcome::Joined:
-    case TapOutcome::ConfirmLeave:
-    case TapOutcome::Left:
-      g_buzzer.beep(config::kBeepsTap);
-      break;
-  }
-}
-
 /**
  * 处理一次刷卡：更新队列、保存、刷新屏幕。
  *
@@ -42,34 +28,52 @@ void beepForTap(TapOutcome outcome) {
  * @param id 刷卡的身份。
  */
 void onCard(const CardId& id) {
+  const QueueManager before = g_queue;
   const TapResult r = g_queue.handleTap(id, millis());
+  const bool queueChanged = r.outcome == TapOutcome::Joined || r.outcome == TapOutcome::Paired ||
+                            r.outcome == TapOutcome::Left;
+  if (queueChanged && !g_storage.save(g_queue)) {
+    g_queue = before;
+    g_buzzer.beep(config::kBeepsError);
+    g_display.render(g_queue, "STORAGE ERROR");
+    return;
+  }
 
   char message[32];
   switch (r.outcome) {
     case TapOutcome::Joined:
-      snprintf(message, sizeof(message), "JOINED #%d", r.position);
+      snprintf(message, sizeof(message), "@%02u JOIN: RE-TAP / PAIR", static_cast<unsigned>(r.ticket));
       break;
     case TapOutcome::QueueFull:
       snprintf(message, sizeof(message), "QUEUE FULL");
       break;
     case TapOutcome::ConfirmLeave:
-      snprintf(message, sizeof(message), "#%d: TAP AGAIN TO LEAVE", r.position);
+      snprintf(message, sizeof(message), "@%02u: %s", static_cast<unsigned>(r.ticket),
+               g_queue.canPair() ? "RE-TAP / PAIR" : "RE-TAP TO LEAVE");
+      break;
+    case TapOutcome::Paired:
+      snprintf(message, sizeof(message), "PAIR @%02u + @%02u",
+               static_cast<unsigned>(r.otherTicket), static_cast<unsigned>(r.ticket));
+      break;
+    case TapOutcome::PairWindowFull:
+      snprintf(message, sizeof(message), "CARD REJECTED: WAIT");
       break;
     case TapOutcome::Left:
-      snprintf(message, sizeof(message), "LEFT #%d", r.position);
+      if (r.otherTicket) {
+        snprintf(message, sizeof(message), "@%02u LEFT; @%02u SOLO",
+                 static_cast<unsigned>(r.ticket), static_cast<unsigned>(r.otherTicket));
+      } else {
+        snprintf(message, sizeof(message), "@%02u LEFT", static_cast<unsigned>(r.ticket));
+      }
       break;
   }
 
-  beepForTap(r.outcome);
-  if (r.outcome == TapOutcome::Joined || r.outcome == TapOutcome::Left) {
-    g_storage.save(g_queue);
-  }
+  const bool rejected = r.outcome == TapOutcome::QueueFull || r.outcome == TapOutcome::PairWindowFull;
+  g_buzzer.beep(rejected ? config::kBeepsError : config::kBeepsTap);
   g_display.render(g_queue, message);
 
-  // 墨水屏刷新要 1 到 4 秒，确认窗口从提示真正显示出来时开始算。
-  if (r.outcome == TapOutcome::ConfirmLeave) {
-    g_queue.restartPendingTimer(millis());
-  }
+  // 只在首次提示上屏后开始计时，后续拼机或退队沿用原窗口。
+  if (r.startsWindow) g_queue.restartPendingTimer(millis());
 }
 
 /** 处理一次轮询结果。处理过的卡在拿开之前不会再被处理。 */
@@ -133,6 +137,7 @@ void pollButton() {
     delay(20);
   }
 
+  const QueueManager before = g_queue;
   bool changed = false;
   const char* message = nullptr;
   if (action == Action::Clear) {
@@ -143,12 +148,17 @@ void pollButton() {
     message = "HEAD REMOVED";
   }
   if (changed) {
+    if (!g_storage.save(g_queue)) {
+      g_queue = before;
+      g_buzzer.beep(config::kBeepsError);
+      g_display.render(g_queue, "STORAGE ERROR");
+      return;
+    }
     if (action == Action::Skip) {
       g_buzzer.beep(config::kBeepsDelete);
     } else {
       g_buzzer.beep(config::kBeepsStep);
     }
-    g_storage.save(g_queue);
     g_display.render(g_queue, message);
   }
 }

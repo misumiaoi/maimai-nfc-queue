@@ -38,12 +38,11 @@ static_assert(kPinBuzzer != kPinEpdSck && kPinBuzzer != kPinEpdMosi && kPinBuzze
 static_assert(kPinBuzzer <= 33, "GPIO34-39 are input only and cannot drive a buzzer");
 static_assert(kPinBuzzer < 6 || kPinBuzzer > 11, "GPIO6-11 are connected to SPI flash");
 
-/** 机厅的舞萌机台数。每台机两个人同时上机，所以屏幕上前 2 * 台数 个位置标 PLAY。 */
+/** 机厅的舞萌机台数。每台机安排一组，单刷一人，拼机两人。 */
 constexpr uint8_t kMachineCount = 1;
 
 /**
- * 在队列里的卡第一次刷后，要在这个时间内再刷一次才算退出（毫秒）。
- * 从屏幕显示出“再刷一次退出”开始计时，刷新屏幕的时间不算在内。
+ * 同卡退出或两卡拼机的共享窗口（毫秒），从首次刷卡提示上屏后开始计时。
  */
 constexpr uint32_t kConfirmWindowMs = 5000;
 
@@ -56,8 +55,8 @@ constexpr uint16_t kPollTimeoutMs = 100;
  */
 constexpr uint8_t kRemovalMisses = 3;
 
-/** 同一张卡拿开后，在这个时间内又被读到就忽略，防止卡在读卡器边缘时时断时续（毫秒）。 */
-constexpr uint32_t kSameCardCooldownMs = 1000;
+/** 连续无卡轮询已确认拿开后，允许立即重刷。 */
+constexpr uint32_t kSameCardCooldownMs = 0;
 
 /** 按住按钮这么久再松开，移除队首（毫秒）。 */
 constexpr uint32_t kSkipHoldMs = 3000;
@@ -73,7 +72,7 @@ constexpr uint16_t kBeepGapMs = 80;
  * 短鸣次数。
  * 一声：刷卡被确认，或按钮操作的一步（到达松开提示、成功清空队列）。
  * 两声：长按松开后成功移除队首。
- * 三声：出错（队列已满、无法识别的卡、读卡器初始化失败）。
+ * 三声：出错（第三张卡、队列已满、保存失败、无法识别的卡或读卡器初始化失败）。
  */
 constexpr uint8_t kBeepsTap = 1;
 constexpr uint8_t kBeepsStep = 1;

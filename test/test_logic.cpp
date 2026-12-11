@@ -154,139 +154,114 @@ static void testGateUnsupportedCard() {
   CHECK(g.accepts(1, 100));
 }
 
-static void testJoinAndLeave() {
+static void testPairWindow() {
   QueueManager q(5000);
-  CardId a = cardWithTail(0x11, 0x11);
-  CardId b = cardWithTail(0x22, 0x22);
+  const CardId a{1, "123456"};
+  const CardId b{2, "123456"};
+  const CardId c{3, "993456"};
+  auto joined = q.handleTap(a, 1000);
+  CHECK(joined.outcome == TapOutcome::Joined && joined.startsWindow && q.canPair());
+  q.restartPendingTimer(1500);
+  const auto paired = q.handleTap(b, 2000);
+  CHECK(paired.outcome == TapOutcome::Paired && !paired.startsWindow && q.size() == 2);
+  CHECK(q.partnerIndex(0) == 1 && q.partnerIndex(1) == 0 && q.playingCount(1) == 2);
+  CHECK(q.isPending(0) && q.isPending(1) && q.ticket(0) != q.ticket(1));
+  CHECK(q.labelLength(0) == 6 && q.labelLength(1) == 6);
+  CHECK(q.handleTap(c, 3000).outcome == TapOutcome::PairWindowFull && q.size() == 2);
 
-  TapResult r = q.handleTap(a, 1000);
-  CHECK(r.outcome == TapOutcome::Joined && r.position == 1);
-  r = q.handleTap(b, 2000);
-  CHECK(r.outcome == TapOutcome::Joined && r.position == 2);
-
-  r = q.handleTap(a, 3000);
-  CHECK(r.outcome == TapOutcome::ConfirmLeave && r.position == 1);
-  CHECK(q.hasPending() && q.pendingIndex() == 0);
-  CHECK(q.size() == 2);
-
-  r = q.handleTap(a, 4000);
-  CHECK(r.outcome == TapOutcome::Left && r.position == 1);
-  CHECK(q.size() == 1);
-  CHECK(q.at(0).hash == b.hash);
+  const auto left = q.handleTap(a, 3500);
+  CHECK(left.outcome == TapOutcome::Left && left.ticket == joined.ticket);
+  CHECK(left.otherTicket == paired.ticket && q.ticket(0) == paired.ticket);
+  CHECK(q.partnerIndex(0) == -1 && !q.canPair() && q.isPending(0));
+  CHECK(q.handleTap(c, 4000).outcome == TapOutcome::PairWindowFull);
+  CHECK(q.handleTap(b, 6500).outcome == TapOutcome::Left && q.size() == 0);
   CHECK(!q.hasPending());
 }
 
-static void testConfirmTimeout() {
+static void testExistingPairAndExpiry() {
   QueueManager q(5000);
-  CardId a = cardWithTail(0x11, 0x11);
+  const auto a = cardWithTail(0x11, 0x11);
+  const auto b = cardWithTail(0x22, 0x22);
+  const auto c = cardWithTail(0x33, 0x33);
   q.handleTap(a, 0);
-
-  q.handleTap(a, 1000);
-  CHECK(!q.expirePending(5000));
-  CHECK(q.expirePending(6001));
-  CHECK(!q.hasPending());
-
-  TapResult r = q.handleTap(a, 7000);
-  CHECK(r.outcome == TapOutcome::ConfirmLeave);
-  r = q.handleTap(a, 13000);
-  CHECK(r.outcome == TapOutcome::ConfirmLeave);
-  CHECK(q.size() == 1);
+  q.handleTap(b, 6000);
+  q.handleTap(c, 12000);
+  CHECK(q.playingCount(1) == 1 && q.playingCount(2) == 2);
+  CHECK(q.handleTap(a, 18000).outcome == TapOutcome::ConfirmLeave);
+  CHECK(q.handleTap(c, 19000).outcome == TapOutcome::Paired);
+  CHECK(q.at(0).hash == a.hash && q.at(1).hash == c.hash && q.at(2).hash == b.hash);
+  CHECK(q.playingCount(1) == 2 && q.playingCount(2) == 3);
+  CHECK(q.handleTap(b, 19100).outcome == TapOutcome::PairWindowFull);
+  CHECK(q.expirePending(23001));
+  CHECK(q.partnerIndex(0) == 1 && !q.hasPending());
+  CHECK(q.handleTap(c, 24000).startsWindow && q.isPending(1) && !q.isPending(0));
+  CHECK(q.handleTap(a, 24500).outcome == TapOutcome::ConfirmLeave && q.isPending(0));
+  CHECK(q.handleTap(a, 25000).outcome == TapOutcome::Left);
+  CHECK(q.partnerIndex(0) == -1 && q.at(0).hash == c.hash);
+  CHECK(q.expirePending(29001) && q.size() == 2);
+  CHECK(q.handleTap(c, 30000).outcome == TapOutcome::ConfirmLeave && q.canPair());
+  CHECK(q.handleTap(c, 31000).outcome == TapOutcome::Left && q.size() == 1);
 }
 
-static void testRestartPendingTimer() {
+static void testUnarmedSurvivor() {
   QueueManager q(5000);
-  CardId a = cardWithTail(0x11, 0x11);
+  CardId a{1, "001111"}, b{2, "002222"}, c{3, "003333"};
   q.handleTap(a, 0);
-  q.handleTap(a, 1000);
-  // 屏幕刷新用了 4 秒，从刷新完开始计时。
-  q.restartPendingTimer(5000);
-  CHECK(!q.expirePending(9000));
-  TapResult r = q.handleTap(a, 9500);
-  CHECK(r.outcome == TapOutcome::Left);
-
-  // 没有待确认的卡时什么都不做。
-  q.restartPendingTimer(20000);
-  CHECK(!q.hasPending());
+  q.handleTap(b, 1000);
+  q.handleTap(a, 6000);
+  CHECK(q.handleTap(a, 6500).outcome == TapOutcome::Left);
+  CHECK(!q.isPending(0) && !q.canPair());
+  CHECK(q.handleTap(b, 7000).outcome == TapOutcome::ConfirmLeave && q.isPending(0));
+  CHECK(q.handleTap(c, 7100).outcome == TapOutcome::PairWindowFull);
+  CHECK(q.handleTap(b, 7200).outcome == TapOutcome::Left && q.size() == 0);
 }
 
-static void testOtherCardClearsPending() {
+static void testHeldCardAcrossExpiry() {
   QueueManager q(5000);
-  CardId a = cardWithTail(0x11, 0x11);
-  CardId b = cardWithTail(0x22, 0x22);
-  CardId c = cardWithTail(0x33, 0x33);
+  TapGate gate(config::kRemovalMisses, config::kSameCardCooldownMs);
+  const auto a = cardWithTail(0x11, 0x11);
+  CHECK(gate.accepts(a.hash, 0));
   q.handleTap(a, 0);
-  q.handleTap(b, 0);
-
-  q.handleTap(a, 100);
-  CHECK(q.hasPending());
-  q.handleTap(c, 200);
-  CHECK(!q.hasPending());
-  TapResult r = q.handleTap(a, 300);
-  CHECK(r.outcome == TapOutcome::ConfirmLeave);
-  CHECK(q.size() == 3);
+  gate.onHandled(a.hash);
+  for (uint32_t t = 100; t <= 7000; t += 100) {
+    gate.observe(true, t);
+    q.expirePending(t);
+    CHECK(!gate.accepts(a.hash, t));
+  }
+  CHECK(q.size() == 1 && !q.hasPending());
+  for (uint32_t t = 7100; t <= 7300; t += 100) gate.observe(false, t);
+  CHECK(gate.accepts(a.hash, 7300));
+  CHECK(q.handleTap(a, 7300).outcome == TapOutcome::ConfirmLeave);
 }
 
 static void testTimeWrap() {
   QueueManager q(5000);
-  CardId a = cardWithTail(0x11, 0x11);
+  const auto a = cardWithTail(0x11, 0x11);
   q.handleTap(a, 0xFFFFFF00u);
-  q.handleTap(a, 0xFFFFFF10u);
-  TapResult r = q.handleTap(a, 0x00000100u);
-  CHECK(r.outcome == TapOutcome::Left);
+  CHECK(q.handleTap(a, 0x00000100u).outcome == TapOutcome::Left);
 }
 
 static void testFull() {
   QueueManager q(5000);
   for (size_t i = 0; i < kMaxQueue; ++i) {
-    TapResult r = q.handleTap(cardWithTail(static_cast<uint8_t>(i), 0x01), 0);
-    CHECK(r.outcome == TapOutcome::Joined);
+    CHECK(q.handleTap(cardWithTail(i, 0x01), i * 6000).outcome == TapOutcome::Joined);
   }
-  TapResult r = q.handleTap(cardWithTail(0xEE, 0xEE), 0);
-  CHECK(r.outcome == TapOutcome::QueueFull && r.position == 0);
+  CHECK(q.handleTap(cardWithTail(0xEE, 0xEE), kMaxQueue * 6000).outcome == TapOutcome::QueueFull);
+  CHECK(q.handleTap(cardWithTail(0, 0x01), kMaxQueue * 6000 + 1).outcome == TapOutcome::ConfirmLeave);
+  CHECK(q.handleTap(cardWithTail(23, 0x01), kMaxQueue * 6000 + 2).outcome == TapOutcome::Paired);
   CHECK(q.size() == kMaxQueue);
 }
 
-static void testLabelCollision() {
+static void testButtons() {
   QueueManager q(5000);
-  q.handleTap(cardWithTail(0x12, 0x34, 0x01), 0);
-  q.handleTap(cardWithTail(0x12, 0x34, 0x02), 0);
-  q.handleTap(cardWithTail(0x99, 0x99, 0x03), 0);
-
-  char l[kTailDigits + 1];
-  CHECK(q.labelLength(2) == 4);
-  q.label(2, l);
-  CHECK(strcmp(l, "9999") == 0);
-
-  CHECK(q.labelLength(0) == 5);
-  q.label(0, l);
-  CHECK(strcmp(l, "11234") == 0);
-  q.label(1, l);
-  CHECK(strcmp(l, "21234") == 0);
-}
-
-static void testRemoveHead() {
-  QueueManager q(5000);
-  CHECK(!q.removeHead());
-  CardId a = cardWithTail(0x11, 0x11);
-  CardId b = cardWithTail(0x22, 0x22);
+  CHECK(!q.removeHead() && !q.clear());
+  const auto a = cardWithTail(0x11, 0x11);
+  const auto b = cardWithTail(0x22, 0x22);
   q.handleTap(a, 0);
-  q.handleTap(b, 0);
-  CHECK(q.removeHead());
-  CHECK(q.size() == 1 && q.at(0).hash == b.hash);
-}
-
-static void testClear() {
-  QueueManager q(5000);
-  CHECK(!q.clear());
-  CardId a = cardWithTail(0x11, 0x11);
-  q.handleTap(a, 0);
-  q.handleTap(cardWithTail(0x22, 0x22), 0);
-  q.handleTap(a, 100);
-  CHECK(q.hasPending());
-  CHECK(q.clear());
-  CHECK(q.size() == 0 && !q.hasPending());
-  TapResult r = q.handleTap(a, 200);
-  CHECK(r.outcome == TapOutcome::Joined && r.position == 1);
+  q.handleTap(b, 1000);
+  CHECK(q.removeHead() && !q.hasPending());
+  CHECK(q.size() == 1 && q.at(0).hash == b.hash && q.partnerIndex(0) == -1);
+  CHECK(q.clear() && !q.hasPending() && q.size() == 0);
 }
 
 static void testBeepCounts() {
@@ -315,6 +290,14 @@ static void testSerialize() {
   CHECK(r.size() == 2);
   CHECK(r.at(0).hash == a.hash && r.at(1).hash == b.hash);
   CHECK(strcmp(r.at(1).tail, b.tail) == 0);
+  CHECK(r.partnerIndex(0) == 1 && r.partnerIndex(1) == 0 && !r.hasPending());
+  CHECK(r.ticket(0) == q.ticket(0) && r.ticket(1) == q.ticket(1));
+  // Q1 did not store ticket numbers or pairing.
+  uint8_t legacy[3 + 2 * (8 + kTailDigits)] = {'Q', '1', 2};
+  memcpy(legacy + 3, buf + 3, 8 + kTailDigits);
+  memcpy(legacy + 3 + 8 + kTailDigits, buf + 3 + 8 + kTailDigits + 1, 8 + kTailDigits);
+  CHECK(r.deserialize(legacy, sizeof(legacy)));
+  CHECK(r.at(1).hash == b.hash && r.partnerIndex(0) == -1 && r.ticket(1) == 2);
 
   QueueManager bad(5000);
   bad.handleTap(a, 0);
@@ -332,15 +315,13 @@ int main() {
   testGateHoldsWhileCardStays();
   testGateCooldown();
   testGateUnsupportedCard();
-  testJoinAndLeave();
-  testConfirmTimeout();
-  testRestartPendingTimer();
-  testOtherCardClearsPending();
+  testPairWindow();
+  testExistingPairAndExpiry();
+  testUnarmedSurvivor();
+  testHeldCardAcrossExpiry();
   testTimeWrap();
   testFull();
-  testLabelCollision();
-  testRemoveHead();
-  testClear();
+  testButtons();
   testBeepCounts();
   testSerialize();
 
