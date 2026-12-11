@@ -1,10 +1,23 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN" data-theme="light" data-theme-mode="system">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="description" content="maimai-nfc-queue 舞萌机厅 NFC 排队机网页管理原型：支持两人拼机、一人单刷（3曲倒计时）、单/双人固定时长包机、未来时段预约与微信通知推送预留接口。" />
   <title>MAIMAI QUEUE · MAGiCAL 排队管理控制台</title>
+  <script>
+    (function () {
+      var mode = 'system';
+      try {
+        var saved = localStorage.getItem('maimai_nfc_theme_mode');
+        if (saved === 'light' || saved === 'dark' || saved === 'system') mode = saved;
+      } catch (e) {}
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      var resolved = mode === 'system' ? (prefersDark ? 'dark' : 'light') : mode;
+      document.documentElement.setAttribute('data-theme-mode', mode);
+      document.documentElement.setAttribute('data-theme', resolved);
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Mono:wght@500;700;800&family=Noto+Sans+SC:wght@400;500;600;700;800&family=Noto+Sans:wght@500;600;700;800&display=swap" />
@@ -37,6 +50,7 @@
 
     /* Default: MAGiCAL Daytime Theme */
     [data-theme="light"] {
+      color-scheme: light;
       --bg-gradient: linear-gradient(180deg, #cfefff 0%, #e4f9f5 42%, #f1fbf6 100%);
       --bg-solid: #e8f8f3;
       --surface: #ffffff;
@@ -77,6 +91,7 @@
 
     /* Dark Mode: MAGiCAL Night Arcade Theme */
     [data-theme="dark"] {
+      color-scheme: dark;
       --bg-gradient: linear-gradient(180deg, #091d28 0%, #0b201c 48%, #0d1917 100%);
       --bg-solid: #0b1c19;
       --surface: #122622;
@@ -902,7 +917,11 @@
           <button type="button" id="role-admin-btn" class="active">管理员</button>
           <button type="button" id="role-player-btn">玩家看板</button>
         </div>
-        <button type="button" id="theme-toggle-btn" class="icon-btn" aria-label="切换日间与夜间配色">夜场深色</button>
+        <div class="segmented" id="theme-mode-group" role="group" aria-label="外观模式">
+          <button type="button" data-theme-option="light" aria-pressed="false">亮色</button>
+          <button type="button" data-theme-option="dark" aria-pressed="false">暗色</button>
+          <button type="button" data-theme-option="system" class="active" aria-pressed="true">跟随系统</button>
+        </div>
       </div>
     </header>
 
@@ -4773,12 +4792,55 @@
     document.getElementById('role-admin-btn').addEventListener('click', () => { state.role = 'admin'; renderAll(); });
     document.getElementById('role-player-btn').addEventListener('click', () => { state.role = 'player'; renderAll(); });
 
-    document.getElementById('theme-toggle-btn').addEventListener('click', () => {
-      const html = document.documentElement;
-      const next = html.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
-      html.setAttribute('data-theme', next);
-      document.getElementById('theme-toggle-btn').textContent = next === 'light' ? '夜场深色' : '日间晴空';
+    const THEME_STORAGE_KEY = 'maimai_nfc_theme_mode';
+    const themeMediaQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    const themeModeButtons = Array.from(document.querySelectorAll('#theme-mode-group [data-theme-option]'));
+    let currentThemeMode = 'system';
+
+    function resolveTheme(mode) {
+      if (mode === 'light' || mode === 'dark') return mode;
+      return themeMediaQuery && themeMediaQuery.matches ? 'dark' : 'light';
+    }
+
+    function applyThemeMode(mode, persist = true) {
+      const normalized = (mode === 'light' || mode === 'dark' || mode === 'system') ? mode : 'system';
+      currentThemeMode = normalized;
+      const resolved = resolveTheme(normalized);
+      document.documentElement.setAttribute('data-theme-mode', normalized);
+      document.documentElement.setAttribute('data-theme', resolved);
+      themeModeButtons.forEach(btn => {
+        const active = btn.dataset.themeOption === normalized;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      if (persist) {
+        try { localStorage.setItem(THEME_STORAGE_KEY, normalized); } catch (err) {}
+      }
+    }
+
+    (() => {
+      let saved = 'system';
+      try {
+        const stored = localStorage.getItem(THEME_STORAGE_KEY);
+        if (stored === 'light' || stored === 'dark' || stored === 'system') saved = stored;
+      } catch (err) {}
+      applyThemeMode(saved, false);
+    })();
+
+    themeModeButtons.forEach(btn => {
+      btn.addEventListener('click', () => applyThemeMode(btn.dataset.themeOption, true));
     });
+
+    if (themeMediaQuery) {
+      const onSystemThemeChange = () => {
+        if (currentThemeMode === 'system') applyThemeMode('system', false);
+      };
+      if (typeof themeMediaQuery.addEventListener === 'function') {
+        themeMediaQuery.addEventListener('change', onSystemThemeChange);
+      } else if (typeof themeMediaQuery.addListener === 'function') {
+        themeMediaQuery.addListener(onSystemThemeChange);
+      }
+    }
 
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => { state.activeTab = btn.dataset.tab; renderRoleAndTabs(); });
