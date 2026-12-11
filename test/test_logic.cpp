@@ -164,7 +164,7 @@ static void testPairWindow() {
   q.restartPendingTimer(1500);
   const auto paired = q.handleTap(b, 2000);
   CHECK(paired.outcome == TapOutcome::Paired && !paired.startsWindow && q.size() == 2);
-  CHECK(q.partnerIndex(0) == 1 && q.partnerIndex(1) == 0 && q.playingCount(1) == 2);
+  CHECK(q.partnerIndex(0) == 1 && q.partnerIndex(1) == 0);
   CHECK(q.isPending(0) && q.isPending(1) && q.ticket(0) != q.ticket(1));
   CHECK(q.labelLength(0) == 6 && q.labelLength(1) == 6);
   CHECK(q.handleTap(c, 3000).outcome == TapOutcome::PairWindowFull && q.size() == 2);
@@ -186,11 +186,9 @@ static void testExistingPairAndExpiry() {
   q.handleTap(a, 0);
   q.handleTap(b, 6000);
   q.handleTap(c, 12000);
-  CHECK(q.playingCount(1) == 1 && q.playingCount(2) == 2);
   CHECK(q.handleTap(a, 18000).outcome == TapOutcome::ConfirmLeave);
   CHECK(q.handleTap(c, 19000).outcome == TapOutcome::Paired);
   CHECK(q.at(0).hash == a.hash && q.at(1).hash == c.hash && q.at(2).hash == b.hash);
-  CHECK(q.playingCount(1) == 2 && q.playingCount(2) == 3);
   CHECK(q.handleTap(b, 19100).outcome == TapOutcome::PairWindowFull);
   CHECK(q.expirePending(23001));
   CHECK(q.partnerIndex(0) == 1 && !q.hasPending());
@@ -264,6 +262,59 @@ static void testButtons() {
   CHECK(q.clear() && !q.hasPending() && q.size() == 0);
 }
 
+static void testMachineInviteAndEnd() {
+  QueueManager q(5000, 2);
+  const CardId a{1, "123456"}, b{2, "123456"}, c{3, "005555"}, d{4, "006666"};
+  const auto joined = q.handleTap(a, 0);
+  CHECK(joined.machine == 1);
+  CHECK(q.handleTap(c, 6000).machine == 2);
+  CHECK(q.handleTap(b, 12000).machine == 0);
+  CHECK(q.handleTap(a, 18000).machine == 1);
+  CHECK(q.handleTap(c, 18100).outcome == TapOutcome::AlreadyPlaying);
+  const auto paired = q.handleTap(b, 19000);
+  CHECK(paired.outcome == TapOutcome::Paired && paired.machine == 1);
+  CHECK(q.at(0).hash == a.hash && q.at(1).hash == b.hash && q.at(2).hash == c.hash);
+  CHECK(q.machineFor(0) == 1 && q.machineFor(1) == 1 && q.machineFor(2) == 2);
+  CHECK(q.handleTap(d, 19500).outcome == TapOutcome::PairWindowFull);
+  const auto left = q.handleTap(b, 20000);
+  CHECK(left.outcome == TapOutcome::RoundEnded && left.machine == 1);
+  CHECK(left.ticket == paired.ticket && left.otherTicket == joined.ticket);
+  CHECK(q.size() == 1 && q.at(0).hash == c.hash && q.machineFor(0) == 2);
+  CHECK(!q.hasPending());
+  CHECK(q.handleTap(d, 21000).machine == 1);
+  CHECK(q.at(1).hash == d.hash && q.partnerIndex(1) == -1);
+}
+
+static void testMachineInviteFromAnotherWaitingPair() {
+  QueueManager q(5000, 1);
+  const CardId a{1, "001111"}, b{2, "002222"}, c{3, "003333"}, d{4, "004444"};
+  q.handleTap(a, 0);
+  q.handleTap(b, 6000);
+  CHECK(q.handleTap(c, 7000).outcome == TapOutcome::Paired);
+  q.handleTap(a, 12000);
+  CHECK(q.expirePending(17001) && q.partnerIndex(0) == -1);
+  q.handleTap(a, 18000);
+  CHECK(q.handleTap(c, 19000).machine == 1);
+  CHECK(q.at(1).hash == c.hash && q.at(2).hash == b.hash && q.partnerIndex(2) == -1);
+  q.handleTap(a, 24000);
+  CHECK(q.handleTap(c, 24100).outcome == TapOutcome::ConfirmLeave);
+  CHECK(q.handleTap(c, 24200).outcome == TapOutcome::RoundEnded);
+  CHECK(q.size() == 1 && q.at(0).hash == b.hash && q.machineFor(0) == 1);
+  CHECK(q.handleTap(d, 25000).outcome == TapOutcome::Joined && q.machineFor(1) == 0);
+  CHECK(q.partnerIndex(0) == -1);
+}
+
+static void testNewCardInvitedAndAdminEnd() {
+  QueueManager q(5000, 1);
+  const CardId a{1, "001111"}, b{2, "002222"}, next{3, "003333"};
+  q.handleTap(a, 0);
+  CHECK(q.handleTap(b, 1000).outcome == TapOutcome::Paired && q.machineFor(1) == 1);
+  q.handleTap(next, 6000);
+  CHECK(q.machineFor(2) == 0);
+  CHECK(q.removeHead());
+  CHECK(q.size() == 1 && q.at(0).hash == next.hash && q.machineFor(0) == 1);
+}
+
 static void testBeepCounts() {
   CHECK(config::kBeepsTap == 1);
   CHECK(config::kBeepsStep == 1);
@@ -322,6 +373,9 @@ int main() {
   testTimeWrap();
   testFull();
   testButtons();
+  testMachineInviteAndEnd();
+  testMachineInviteFromAnotherWaitingPair();
+  testNewCardInvitedAndAdminEnd();
   testBeepCounts();
   testSerialize();
 

@@ -87,7 +87,6 @@ void QueueDisplay::drawQueue(const QueueManager& queue, const char* message) {
            GxEPD_BLACK, text);
   g_epd.drawLine(0, kHeaderHeight - 4, width, kHeaderHeight - 4, GxEPD_BLACK);
 
-  const size_t playSlots = queue.playingCount(config::kMachineCount);
   const size_t visible = queue.size() < config::kVisibleRows ? queue.size() : config::kVisibleRows;
 
   for (size_t i = 0; i < visible; ++i) {
@@ -106,12 +105,11 @@ void QueueDisplay::drawQueue(const QueueManager& queue, const char* message) {
              static_cast<unsigned>(queue.ticket(i)), label, mode);
     drawText(&FreeMonoBold12pt7b, 8, baseline, fg, text);
 
-    if (i < playSlots) {
-      drawText(&FreeMonoBold18pt7b, width - 8 - textWidth(&FreeMonoBold18pt7b, "PLAY"),
-               baseline, fg, "PLAY");
-    }
-    if (i + 1 == playSlots && queue.size() > playSlots && !inverted) {
-      g_epd.drawLine(0, top + kRowHeight - 1, width, top + kRowHeight - 1, GxEPD_BLACK);
+    const uint8_t machine = queue.machineFor(i);
+    if (machine) {
+      snprintf(text, sizeof(text), "M%u PLAY", static_cast<unsigned>(machine));
+      drawText(&FreeMonoBold12pt7b, width - 8 - textWidth(&FreeMonoBold12pt7b, text),
+               baseline, fg, text);
     }
   }
 
