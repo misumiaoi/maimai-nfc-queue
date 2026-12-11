@@ -12,7 +12,7 @@
 
 namespace {
 
-QueueManager g_queue(config::kConfirmWindowMs);
+QueueManager g_queue(config::kConfirmWindowMs, config::kMachineCount);
 QueueStorage g_storage;
 QueueDisplay g_display;
 CardReader g_reader;
@@ -31,7 +31,7 @@ void onCard(const CardId& id) {
   const QueueManager before = g_queue;
   const TapResult r = g_queue.handleTap(id, millis());
   const bool queueChanged = r.outcome == TapOutcome::Joined || r.outcome == TapOutcome::Paired ||
-                            r.outcome == TapOutcome::Left;
+                            r.outcome == TapOutcome::Left || r.outcome == TapOutcome::RoundEnded;
   if (queueChanged && !g_storage.save(g_queue)) {
     g_queue = before;
     g_buzzer.beep(config::kBeepsError);
@@ -49,14 +49,23 @@ void onCard(const CardId& id) {
       break;
     case TapOutcome::ConfirmLeave:
       snprintf(message, sizeof(message), "@%02u: %s", static_cast<unsigned>(r.ticket),
-               g_queue.canPair() ? "RE-TAP / PAIR" : "RE-TAP TO LEAVE");
+               r.machine ? (g_queue.canPair() ? "RE-TAP END / INVITE" : "RE-TAP TO END ROUND")
+                         : (g_queue.canPair() ? "RE-TAP / PAIR" : "RE-TAP TO LEAVE"));
       break;
     case TapOutcome::Paired:
-      snprintf(message, sizeof(message), "PAIR @%02u + @%02u",
-               static_cast<unsigned>(r.otherTicket), static_cast<unsigned>(r.ticket));
+      if (r.machine) {
+        snprintf(message, sizeof(message), "M%u DUO @%02u + @%02u", static_cast<unsigned>(r.machine),
+                 static_cast<unsigned>(r.otherTicket), static_cast<unsigned>(r.ticket));
+      } else {
+        snprintf(message, sizeof(message), "PAIR @%02u + @%02u",
+                 static_cast<unsigned>(r.otherTicket), static_cast<unsigned>(r.ticket));
+      }
       break;
     case TapOutcome::PairWindowFull:
       snprintf(message, sizeof(message), "CARD REJECTED: WAIT");
+      break;
+    case TapOutcome::AlreadyPlaying:
+      snprintf(message, sizeof(message), "CARD ALREADY PLAYING");
       break;
     case TapOutcome::Left:
       if (r.otherTicket) {
@@ -66,9 +75,19 @@ void onCard(const CardId& id) {
         snprintf(message, sizeof(message), "@%02u LEFT", static_cast<unsigned>(r.ticket));
       }
       break;
+    case TapOutcome::RoundEnded:
+      if (r.otherTicket) {
+        snprintf(message, sizeof(message), "M%u END @%02u + @%02u", static_cast<unsigned>(r.machine),
+                 static_cast<unsigned>(r.ticket), static_cast<unsigned>(r.otherTicket));
+      } else {
+        snprintf(message, sizeof(message), "M%u END @%02u", static_cast<unsigned>(r.machine),
+                 static_cast<unsigned>(r.ticket));
+      }
+      break;
   }
 
-  const bool rejected = r.outcome == TapOutcome::QueueFull || r.outcome == TapOutcome::PairWindowFull;
+  const bool rejected = r.outcome == TapOutcome::QueueFull || r.outcome == TapOutcome::PairWindowFull ||
+                        r.outcome == TapOutcome::AlreadyPlaying;
   g_buzzer.beep(rejected ? config::kBeepsError : config::kBeepsTap);
   g_display.render(g_queue, message);
 
@@ -131,7 +150,7 @@ void pollButton() {
       action = Action::Skip;
       if (g_queue.size() > 0) {
         g_buzzer.beep(config::kBeepsStep);
-        g_display.render(g_queue, "RELEASE: REMOVE #1");
+        g_display.render(g_queue, "RELEASE: END HEAD GROUP");
       }
     }
     delay(20);
@@ -145,7 +164,7 @@ void pollButton() {
     message = "QUEUE CLEARED";
   } else if (action == Action::Skip) {
     changed = g_queue.removeHead();
-    message = "HEAD REMOVED";
+    message = "HEAD GROUP ENDED";
   }
   if (changed) {
     if (!g_storage.save(g_queue)) {

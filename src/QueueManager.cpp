@@ -20,6 +20,13 @@ int QueueManager::indexOf(uint64_t hash) const {
   return -1;
 }
 
+int QueueManager::indexOfTicket(uint8_t number) const {
+  for (size_t i = 0; i < count_; ++i) {
+    if (ticket(i) == number) return static_cast<int>(i);
+  }
+  return -1;
+}
+
 size_t QueueManager::append(const Entry& card) {
   bool used[kMaxQueue + 1]{};
   for (size_t i = 0; i < count_; ++i) used[ticket(i)] = true;
@@ -35,13 +42,23 @@ int QueueManager::partnerIndex(size_t i) const {
   return -1;
 }
 
-size_t QueueManager::playingCount(size_t machines) const {
-  size_t i = 0;
-  while (i < count_ && machines > 0) {
-    i += entries_[i].pairedWithNext ? 2 : 1;
-    --machines;
+uint8_t QueueManager::machineFor(size_t i) const {
+  const int partner = partnerIndex(i);
+  const size_t leader = partner >= 0 && static_cast<size_t>(partner) < i ? partner : i;
+  for (uint8_t machine = 0; machine < machineCount_; ++machine) {
+    if (machineTickets_[machine] == ticket(leader)) return machine + 1;
   }
-  return i;
+  return 0;
+}
+
+void QueueManager::fillMachines() {
+  size_t next = 0;
+  for (uint8_t machine = 0; machine < machineCount_; ++machine) {
+    if (machineTickets_[machine]) continue;
+    while (next < count_ && machineFor(next)) ++next;
+    if (next == count_) break;
+    machineTickets_[machine] = ticket(next);
+  }
 }
 
 void QueueManager::removeAt(size_t index) {
@@ -50,14 +67,26 @@ void QueueManager::removeAt(size_t index) {
   entries_[--count_] = {};
 }
 
-/** 合组放在两人的较前位置，其他玩家保持相对顺序。 */
+void QueueManager::endMachine(uint8_t machine) {
+  const int first = indexOfTicket(machineTickets_[machine - 1]);
+  if (partnerIndex(first) >= 0) removeAt(first + 1);
+  removeAt(first);
+  machineTickets_[machine - 1] = 0;
+  window_ = {};
+  fillMachines();
+}
+
+/** 把 b 移到 a 身后，其他玩家保持相对顺序。 */
 void QueueManager::pairEntries(size_t a, size_t b) {
-  const size_t first = a < b ? a : b;
-  const size_t second = a < b ? b : a;
-  const QueueEntry partner = entries_[second];
-  for (size_t i = second; i > first + 1; --i) entries_[i] = entries_[i - 1];
-  entries_[first + 1] = partner;
-  entries_[first].pairedWithNext = true;
+  const QueueEntry partner = entries_[b];
+  if (b < a) {
+    for (size_t i = b; i < a; ++i) entries_[i] = entries_[i + 1];
+    --a;
+  } else {
+    for (size_t i = b; i > a + 1; --i) entries_[i] = entries_[i - 1];
+  }
+  entries_[a + 1] = partner;
+  entries_[a].pairedWithNext = true;
 }
 
 void QueueManager::openWindow(size_t index, uint32_t nowMs) {
@@ -75,12 +104,14 @@ TapResult QueueManager::handleTap(const CardId& id, uint32_t nowMs) {
   if (!hasPending()) {
     if (index >= 0) {
       openWindow(index, nowMs);
-      return {TapOutcome::ConfirmLeave, index + 1, window_.first, window_.second, true};
+      return {TapOutcome::ConfirmLeave, index + 1, window_.first, window_.second, true,
+              machineFor(index)};
     }
     if (count_ == kMaxQueue) return {TapOutcome::QueueFull};
     index = static_cast<int>(append(id));
+    fillMachines();
     openWindow(index, nowMs);
-    return {TapOutcome::Joined, index + 1, window_.first, 0, true};
+    return {TapOutcome::Joined, index + 1, window_.first, 0, true, machineFor(index)};
   }
 
   const uint8_t current = index >= 0 ? ticket(index) : 0;
@@ -88,9 +119,16 @@ TapResult QueueManager::handleTap(const CardId& id, uint32_t nowMs) {
     const bool isFirst = current == window_.first;
     bool& armed = isFirst ? window_.firstArmed : window_.secondArmed;
     const uint8_t survivor = isFirst ? window_.second : window_.first;
+    const uint8_t machine = machineFor(index);
     if (!armed) {
       armed = true;
-      return {TapOutcome::ConfirmLeave, index + 1, current, survivor};
+      return {TapOutcome::ConfirmLeave, index + 1, current, survivor, false, machine};
+    }
+    if (machine) {
+      const int partner = partnerIndex(index);
+      const uint8_t partnerTicket = partner >= 0 ? ticket(partner) : 0;
+      endMachine(machine);
+      return {TapOutcome::RoundEnded, index + 1, current, partnerTicket, false, machine};
     }
     const bool survivorArmed = isFirst ? window_.secondArmed : window_.firstArmed;
     removeAt(index);
@@ -106,19 +144,27 @@ TapResult QueueManager::handleTap(const CardId& id, uint32_t nowMs) {
     return {TapOutcome::Left, index + 1, current, survivor};
   }
 
-  if (!canPair() || (index >= 0 && partnerIndex(index) >= 0)) {
-    return {TapOutcome::PairWindowFull};
+  const size_t first = indexOfTicket(window_.first);
+  const uint8_t machine = machineFor(first);
+  if (!canPair()) return {TapOutcome::PairWindowFull};
+  if (index >= 0) {
+    if (machineFor(index)) return {TapOutcome::AlreadyPlaying};
+    const int oldPartner = partnerIndex(index);
+    if (oldPartner >= 0) {
+      if (!machine) return {TapOutcome::PairWindowFull};
+      entries_[index < oldPartner ? index : oldPartner].pairedWithNext = false;
+    }
   }
   if (index < 0) {
     if (count_ == kMaxQueue) return {TapOutcome::QueueFull};
     index = static_cast<int>(append(id));
   }
-  size_t first = 0;
-  while (ticket(first) != window_.first) ++first;
   window_.second = ticket(index);
   window_.secondArmed = true;
-  pairEntries(first, index);
-  return {TapOutcome::Paired, indexOf(id.hash) + 1, window_.second, window_.first};
+  const size_t second = index;
+  if (machine || first < second) pairEntries(first, second);
+  else pairEntries(second, first);
+  return {TapOutcome::Paired, indexOf(id.hash) + 1, window_.second, window_.first, false, machine};
 }
 
 bool QueueManager::expirePending(uint32_t nowMs) {
@@ -134,12 +180,17 @@ void QueueManager::restartPendingTimer(uint32_t nowMs) {
 bool QueueManager::clear() {
   const bool hadEntries = count_ > 0;
   count_ = 0;
+  memset(machineTickets_, 0, sizeof(machineTickets_));
   window_ = {};
   return hadEntries;
 }
 
 bool QueueManager::removeHead() {
   if (count_ == 0) return false;
+  if (const uint8_t machine = machineFor(0)) {
+    endMachine(machine);
+    return true;
+  }
   removeAt(0);
   window_ = {};
   return true;
@@ -217,6 +268,8 @@ bool QueueManager::deserialize(const uint8_t* buf, size_t len) {
 
   memcpy(entries_, loaded, sizeof(entries_));
   count_ = n;
+  memset(machineTickets_, 0, sizeof(machineTickets_));
+  fillMachines();
   window_ = {};
   return true;
 }

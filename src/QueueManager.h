@@ -14,26 +14,31 @@ enum class TapOutcome {
   ConfirmLeave,
   Paired,
   PairWindowFull,
+  AlreadyPlaying,
   Left,
+  RoundEnded,
 };
 
 struct TapResult {
   TapResult(TapOutcome outcome, int position = 0, uint8_t ticket = 0, uint8_t otherTicket = 0,
-            bool startsWindow = false)
+            bool startsWindow = false, uint8_t machine = 0)
       : outcome(outcome), position(position), ticket(ticket), otherTicket(otherTicket),
-        startsWindow(startsWindow) {}
+        startsWindow(startsWindow), machine(machine) {}
 
   TapOutcome outcome;
   int position;         ///< 被刷卡的当前或原位置，从 1 开始；无位置时为 0。
   uint8_t ticket;       ///< 被刷卡的队列票号。
   uint8_t otherTicket;  ///< 拼机搭档或退队后留下的玩家票号；无搭档时为 0。
   bool startsWindow;    ///< 仅在打开新窗口时，提示上屏后重置计时起点。
+  uint8_t machine;      ///< 涉及的机台号；等待队列事件为 0。
 };
 
 /** 队列和刷卡窗口，不依赖硬件。调用方负责确认每次刷卡之间卡片已拿开。 */
 class QueueManager {
  public:
-  explicit QueueManager(uint32_t confirmWindowMs) : confirmWindowMs_(confirmWindowMs) {}
+  explicit QueueManager(uint32_t confirmWindowMs, uint8_t machineCount = 0)
+      : confirmWindowMs_(confirmWindowMs),
+        machineCount_(machineCount > kMaxQueue ? kMaxQueue : machineCount) {}
 
   TapResult handleTap(const CardId& id, uint32_t nowMs);
   bool expirePending(uint32_t nowMs);
@@ -46,7 +51,7 @@ class QueueManager {
   const Entry& at(size_t i) const { return entries_[i].card; }
   uint8_t ticket(size_t i) const { return entries_[i].ticket; }
   int partnerIndex(size_t i) const;
-  size_t playingCount(size_t machines) const;
+  uint8_t machineFor(size_t i) const;
 
   bool hasPending() const { return window_.first != 0; }
   bool canPair() const { return hasPending() && !window_.second && !window_.leaveOnly; }
@@ -79,13 +84,18 @@ class QueueManager {
   };
 
   int indexOf(uint64_t hash) const;
+  int indexOfTicket(uint8_t ticket) const;
   size_t append(const Entry& card);
   void removeAt(size_t index);
+  void endMachine(uint8_t machine);
+  void fillMachines();
   void pairEntries(size_t a, size_t b);
   void openWindow(size_t index, uint32_t nowMs);
 
   QueueEntry entries_[kMaxQueue]{};
   size_t count_ = 0;
   uint32_t confirmWindowMs_;
+  uint8_t machineCount_;
+  uint8_t machineTickets_[kMaxQueue]{};
   TapWindow window_;
 };
