@@ -8,7 +8,9 @@ import uuid
 
 HEX16 = re.compile(r"^[0-9a-f]{16}$")
 LABEL = re.compile(r"^[0-9A-Fa-f]{4,6}$")
+SONG_ID = HEX16
 MAX_U32 = 0xFFFFFFFF
+PRESELECT_PLAYERS = {"solo": ("A", "A", "A"), "duo": ("A", "B", "A", "B")}
 
 
 class Store:
@@ -23,6 +25,8 @@ class Store:
                 id TEXT PRIMARY KEY, action TEXT NOT NULL, boot TEXT NOT NULL,
                 revision INTEGER NOT NULL, deadline INTEGER NOT NULL,
                 status TEXT NOT NULL, reason TEXT, created REAL NOT NULL);
+            CREATE TABLE IF NOT EXISTS preselect (
+                id INTEGER PRIMARY KEY, mode TEXT NOT NULL, picks TEXT NOT NULL, labels TEXT NOT NULL);
         """)
         self.last_seen = 0.0  # A persisted mirror is not proof the device is connected.
         self.active_boot = None
@@ -124,6 +128,64 @@ class Store:
     def disconnected(self):
         with self.lock:
             self.last_seen = 0.0
+
+    def _preselect_row(self):
+        row = self.db.execute("SELECT mode, picks, labels FROM preselect WHERE id=1").fetchone()
+        if row:
+            return {"mode": row["mode"], "picks": json.loads(row["picks"]), "labels": json.loads(row["labels"])}
+        record = {"mode": "solo", "picks": [], "labels": []}
+        self._save_preselect(record)
+        return record
+
+    def _save_preselect(self, record):
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO preselect VALUES (1,?,?,?)",
+                            (record["mode"], json.dumps(record["picks"]), json.dumps(record["labels"])))
+
+    def _queue_entries(self):
+        mirror = self._mirror()
+        return list(mirror["entries"]) if mirror else []
+
+    def preselect_snapshot(self):
+        with self.lock:
+            return self._preselect_row(), self._queue_entries()
+
+    def _live_labels(self, mode):
+        count = 1 if mode == "solo" else 2
+        return self._queue_entries()[:count]
+
+    def apply_preselect(self, action, mode=None, song_id=None):
+        """Store the next song in turn order. Does not change the device queue."""
+        with self.lock:
+            record = self._preselect_row()
+            players = PRESELECT_PLAYERS.get(record["mode"])
+            if action == "mode":
+                if mode not in PRESELECT_PLAYERS:
+                    raise ValueError("invalid_mode")
+                record = {"mode": mode, "picks": [], "labels": []}
+            elif action == "pick":
+                if not isinstance(song_id, str) or not SONG_ID.fullmatch(song_id):
+                    raise ValueError("invalid_song")
+                if len(record["picks"]) >= len(players):
+                    raise ValueError("set_full")
+                if not record["picks"]:
+                    record["labels"] = self._live_labels(record["mode"])
+                record["picks"].append(song_id)
+            elif action == "undo":
+                if not record["picks"]:
+                    raise ValueError("nothing_to_undo")
+                record["picks"].pop()
+                if not record["picks"]:
+                    record["labels"] = []
+            elif action == "clear":
+                record["picks"] = []
+                record["labels"] = []
+            elif action == "bind":
+                record["labels"] = self._live_labels(record["mode"]) if record["picks"] else []
+            else:
+                raise ValueError("invalid_action")
+            self._save_preselect(record)
+            return record, self._queue_entries()
 
 
 class SerialDevice:

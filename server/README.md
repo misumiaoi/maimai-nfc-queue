@@ -74,6 +74,17 @@ maimai-queue
 - 提交只显示等待确认，不会在网页本地提前修改队列。
 - 未收到确认显示“结果未确认”，不是成功也不是确定失败。
 - 队列变化、设备重启、过期、退出确认进行中会拒绝旧管理请求。
+- 本局选曲：排卡总览可以打开选曲页。单人一次选满 3 首；双人必须交替，当前只允许轮到的那一位选歌，顺序为 A、B、A、B，共 4 首。选满前不能跳着填。切换模式会清空已选歌曲。选曲保存在服务端，刷新后还在，但不会发给 ESP32，也不会改队列。
+
+## 曲库
+
+搜索用的歌曲来自 [misumiaoi/maimaiDX-CN-songs-database](https://github.com/misumiaoi/maimaiDX-CN-songs-database)，即 [CrazyKidCN/maimaiDX-CN-songs-database](https://github.com/CrazyKidCN/maimaiDX-CN-songs-database) 的副本。当前索引对应 `maidata.json` 提交 `f4b416f951ad327faee7d8eca9fdb661807078a2`，版本 Ver.CN1.56-F（2026-11-13），1306 首。仓库里只提交歌名、曲师、分类、版本和 MASTER / Re:MASTER 等级的精简索引，不提交封面目录或完整 `maidata.json`。
+
+更新索引时，在本机另存那份 `maidata.json`，然后执行：
+
+~~~sh
+python server/scripts/build_song_index.py /path/to/maidata.json
+~~~
 
 ## 配置
 

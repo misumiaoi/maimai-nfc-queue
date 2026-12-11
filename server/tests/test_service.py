@@ -147,3 +147,68 @@ def test_requires_configured_secret(store):
         create_app(store, "", demo=False, port="")
     with pytest.raises(RuntimeError):
         create_app(store, TOKEN, demo=True, port="COM3")
+
+
+def test_song_index_is_a_slim_catalog():
+    from maimai_queue.songs import INDEX
+    text = INDEX.read_text(encoding="utf-8")
+    assert INDEX.stat().st_size < 250_000
+    payload = json.loads(text)
+    assert payload["count"] == len(payload["songs"]) == 1306
+    assert payload["commit"] == "f4b416f951ad327faee7d8eca9fdb661807078a2"
+    assert payload["edition"] == "Ver.CN1.56-F"
+    assert payload["source"] == "https://github.com/misumiaoi/maimaiDX-CN-songs-database"
+    assert "maidata.json" == payload["file"]
+    assert '"cover/' not in text
+
+
+def test_preselect_solo_and_duo_from_real_catalog(store):
+    app = create_app(store, TOKEN, demo=False, port="")
+    with TestClient(app) as client:
+        assert client.get("/api/songs", params={"q": "link"}).status_code == 401
+        assert client.post("/api/login", json={"token": TOKEN}, headers=HEADERS).status_code == 200
+        store.ingest(frame(entries=["0826", "3951", "7204"]))
+        pre = client.get("/api/state").json()["preselect"]
+        assert pre["mode"] == "solo" and pre["next"] == 0 and not pre["complete"]
+        assert [slot["player"] for slot in pre["slots"]] == ["A", "A", "A"]
+        assert pre["catalog"]["count"] == 1306
+        assert client.get("/api/songs", params={"q": "   "}).json()["results"] == []
+        hot = client.get("/api/songs", params={"q": "hot limit"}).json()["results"]
+        assert hot[0]["title"] == "HOT LIMIT" and "光吉" in hot[0]["artist"]
+        assert client.get("/api/songs", params={"q": "tmrevolution"}).json()["results"][0]["title"] == "HOT LIMIT"
+        robot = client.get("/api/songs", params={"q": "ロボット"}).json()["results"]
+        assert robot[0]["title"] == "ダンスロボットダンス"
+        links = client.get("/api/songs", params={"q": "link"}).json()["results"]
+        assert [song["title"] for song in links] == ["Link", "Link"]
+        assert links[0]["artist"] != links[1]["artist"]
+        ids = [hot[0]["id"], robot[0]["id"], links[0]["id"], links[1]["id"]]
+        for song_id in ids[:3]:
+            response = client.post("/api/preselect", json={"action": "pick", "song_id": song_id}, headers=HEADERS)
+            assert response.status_code == 200
+        solo = response.json()
+        assert solo["complete"] and solo["labels"] == ["0826"]
+        assert [slot["song"]["title"] for slot in solo["slots"]] == ["HOT LIMIT", "ダンスロボットダンス", "Link"]
+        assert client.get("/api/state").json()["device"]["entries"] == ["0826", "3951", "7204"]
+        blocked = client.post("/api/preselect", json={"action": "pick", "song_id": ids[3]}, headers=HEADERS)
+        assert blocked.status_code == 409 and blocked.json()["detail"] == "set_full"
+        duo = client.post("/api/preselect", json={"action": "mode", "mode": "duo"}, headers=HEADERS).json()
+        assert [slot["player"] for slot in duo["slots"]] == ["A", "B", "A", "B"]
+        assert all(slot["song"] is None for slot in duo["slots"])
+        turns = []
+        for song_id in ids:
+            picked = client.post("/api/preselect", json={"action": "pick", "song_id": song_id}, headers=HEADERS).json()
+            turns.append(picked["turn"])
+        assert turns == ["B", "A", "B", None]
+        assert picked["complete"] and picked["labels"] == ["0826", "3951"]
+        assert [slot["player"] for slot in picked["slots"]] == ["A", "B", "A", "B"]
+        store.ingest(frame(revision=2, entries=["1111", "2222"]))
+        changed = client.get("/api/state").json()["preselect"]
+        assert changed["queue_changed"] and changed["labels"] == ["0826", "3951"]
+        bound = client.post("/api/preselect", json={"action": "bind"}, headers=HEADERS).json()
+        assert bound["labels"] == ["1111", "2222"] and not bound["queue_changed"]
+        undone = client.post("/api/preselect", json={"action": "undo"}, headers=HEADERS).json()
+        assert undone["turn"] == "B" and not undone["complete"]
+        cleared = client.post("/api/preselect", json={"action": "clear"}, headers=HEADERS).json()
+        assert all(slot["song"] is None for slot in cleared["slots"])
+        missing = client.post("/api/preselect", json={"action": "pick", "song_id": "0123456789abcdef"}, headers=HEADERS)
+        assert missing.status_code == 404 and missing.json()["detail"] == "unknown_song"

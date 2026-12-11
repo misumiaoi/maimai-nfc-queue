@@ -1,6 +1,7 @@
 """Run with RUN_BROWSER_TESTS=1 after installing Playwright Chromium."""
 import os
 from pathlib import Path
+import re
 import socket
 import subprocess
 import sys
@@ -46,6 +47,37 @@ def test_admin_workflow_desktop_and_mobile(tmp_path):
             expect(page.locator("#count")).to_have_text("8")
             expect(page.locator("#demo-banner")).to_be_visible()
             page.screenshot(path=str(artifacts/"admin-desktop.png"),full_page=True)
+            page.get_by_role("button", name="本局选曲").click()
+            expect(page.locator("#turn-banner")).to_contain_text("第 1 / 3")
+            expect(page.locator("#turn-order li")).to_have_text(["第 1 首", "第 2 首", "第 3 首"])
+
+            def choose(query, title):
+                box = page.get_by_label("搜索歌名或曲师")
+                box.fill(query)
+                result = page.locator("#song-results button").filter(
+                    has=page.locator("strong", has_text=re.compile("^" + re.escape(title) + "$"))).first
+                expect(result).to_be_visible()
+                result.click()
+                expect(box).to_have_value("")
+
+            choose("HOT LIMIT", "HOT LIMIT")
+            expect(page.locator("#turn-banner")).to_contain_text("第 2 / 3")
+            expect(page.locator("#slot-list")).to_contain_text("HOT LIMIT")
+            expect(page.locator("#slot-list")).to_contain_text("0826")
+            choose("ロボット", "ダンスロボットダンス")
+            choose("MIRA", "MIRA")
+            expect(page.locator("#turn-banner")).to_contain_text("已选满")
+            page.get_by_role("button", name="双人 · 4 首").click()
+            page.get_by_role("button", name="确认改为双人").click()
+            expect(page.locator("#turn-order li")).to_have_text(["玩家 A", "玩家 B", "玩家 A", "玩家 B"])
+            expect(page.locator("#turn-banner")).to_contain_text("玩家 A")
+            choose("HOT LIMIT", "HOT LIMIT")
+            expect(page.locator("#turn-banner")).to_contain_text("玩家 B")
+            page.get_by_label("搜索歌名或曲师").fill("ロボット")
+            expect(page.locator("#song-results button").first).to_contain_text("选给玩家 B")
+            page.screenshot(path=str(artifacts/"songs-desktop.png"), full_page=True)
+            page.get_by_role("button", name="排卡总览").click()
+            expect(page.locator("#queue-song-list")).to_contain_text("HOT LIMIT")
             page.get_by_role("button",name="移除队首",exact=True).click()
             page.get_by_role("button",name="确认操作",exact=True).click()
             expect(page.locator("#count")).to_have_text("7",timeout=10000)
@@ -65,6 +97,10 @@ def test_admin_workflow_desktop_and_mobile(tmp_path):
             expect(page.locator("#count")).to_have_text("0",timeout=10000)
             expect(page.locator("#empty-queue")).to_be_visible()
             expect(page.locator("#remove-head")).to_be_disabled()
+            page.get_by_role("button", name="本局选曲").click()
+            expect(page.locator("#turn-banner")).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            page.screenshot(path=str(artifacts/"songs-mobile.png"), full_page=True)
             assert not errors
             browser.close()
     finally:
