@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="description" content="maimai-nfc-queue 舞萌机厅 NFC 排队机网页管理原型：采用 maimai でらっくす MAGiCAL 官方配色，支持实时队列管理、玩家只读查队与墨水屏实时镜像。" />
+  <meta name="description" content="maimai-nfc-queue 舞萌机厅 NFC 排队机网页管理原型：支持两人拼机、一人单刷（3曲倒计时）、单/双人固定时长包机与墨水屏实时镜像。" />
   <title>MAIMAI QUEUE · MAGiCAL 排队管理控制台</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -32,9 +32,10 @@
       --magic-orange: #ff9c24;
       --magic-lime: #cfeb16;
       --magic-deep-blue: #02609e;
+      --magic-violet: #905ec6;
     }
 
-    /* Default: MAGiCAL Daytime Theme (Sky / Aqua / Emerald / Crisp White) */
+    /* Default: MAGiCAL Daytime Theme */
     [data-theme="light"] {
       --bg-gradient: linear-gradient(180deg, #cfefff 0%, #e4f9f5 42%, #f1fbf6 100%);
       --bg-solid: #e8f8f3;
@@ -51,6 +52,11 @@
       --accent-soft: rgba(27, 188, 94, 0.14);
       --accent-ink: #ffffff;
       --sky-soft: rgba(49, 157, 248, 0.14);
+      --sky-ink: #0369a1;
+      --orange-soft: rgba(255, 156, 36, 0.16);
+      --orange-ink: #a84d00;
+      --rental-soft: rgba(255, 226, 41, 0.34);
+      --rental-ink: #6d4300;
       --cta-bg: #e93b5a;
       --cta-border: #ffffff;
       --cta-ink: #ffffff;
@@ -67,7 +73,7 @@
       --epd-ink: #151715;
     }
 
-    /* Dark Mode: MAGiCAL Night Arcade Theme (Deep Forest & Lake Night) */
+    /* Dark Mode: MAGiCAL Night Arcade Theme */
     [data-theme="dark"] {
       --bg-gradient: linear-gradient(180deg, #091d28 0%, #0b201c 48%, #0d1917 100%);
       --bg-solid: #0b1c19;
@@ -84,6 +90,11 @@
       --accent-soft: rgba(46, 212, 122, 0.18);
       --accent-ink: #072617;
       --sky-soft: rgba(69, 231, 233, 0.16);
+      --sky-ink: #6be8ff;
+      --orange-soft: rgba(255, 156, 36, 0.2);
+      --orange-ink: #ffc266;
+      --rental-soft: rgba(255, 226, 41, 0.18);
+      --rental-ink: #ffe966;
       --cta-bg: #f04665;
       --cta-border: rgba(255, 255, 255, 0.85);
       --cta-ink: #ffffff;
@@ -123,59 +134,31 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Official MAGiCAL Scrollbar (Ocean Blue track + Emerald thumb) */
-    ::-webkit-scrollbar {
-      width: 10px;
-      height: 10px;
-    }
-    ::-webkit-scrollbar-track {
-      background: var(--magic-deep-blue);
-    }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: var(--magic-deep-blue); }
     ::-webkit-scrollbar-thumb {
       background: var(--magic-emerald);
       border-radius: 999px;
       border: 2px solid var(--magic-deep-blue);
     }
 
-    /* Top MAGiCAL Rainbow Ribbon Accent */
     .rainbow-strip {
       height: 5px;
       width: 100%;
-      background: linear-gradient(
-        90deg,
-        #fa5459 0%,
-        #ff9c24 20%,
-        #ffe229 40%,
-        #1bbc5e 62%,
-        #45e7e9 82%,
-        #319df8 100%
-      );
+      background: linear-gradient(90deg, #fa5459 0%, #ff9c24 20%, #ffe229 40%, #1bbc5e 62%, #45e7e9 82%, #319df8 100%);
     }
 
-    button, input, select {
-      font: inherit;
-      color: inherit;
-    }
-
-    button {
-      cursor: pointer;
-      border: 0;
-      background: none;
-    }
-
-    button:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
+    button, input, select { font: inherit; color: inherit; }
+    button { cursor: pointer; border: 0; background: none; }
+    button:disabled { opacity: 0.42; cursor: not-allowed; }
 
     .mono {
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
     }
 
-    /* Layout Shell */
     .app-shell {
-      max-width: 1020px;
+      max-width: 1040px;
       margin: 0 auto;
       padding: 16px 16px 96px;
     }
@@ -195,14 +178,8 @@
       margin-bottom: 18px;
     }
 
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      min-width: 0;
-    }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
 
-    /* Circular DX Ring Emblem (Sky Blue + Emerald + Gold accent) */
     .brand-mark {
       width: 42px;
       height: 42px;
@@ -220,12 +197,7 @@
       box-shadow: 0 0 0 2px var(--magic-forest), 0 3px 10px rgba(2, 96, 158, 0.25);
     }
 
-    .brand-heading {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
+    .brand-heading { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
     .brand-title {
       margin: 0;
@@ -260,13 +232,7 @@
       flex-wrap: wrap;
     }
 
-    .status-dot {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      font-weight: 600;
-    }
-
+    .status-dot { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
     .status-dot::before {
       content: "";
       width: 8px;
@@ -275,18 +241,12 @@
       background: var(--magic-emerald);
       box-shadow: 0 0 0 2px rgba(27, 188, 94, 0.25);
     }
-
     .status-dot.syncing::before {
       background: var(--magic-orange);
       box-shadow: 0 0 0 2px rgba(255, 156, 36, 0.3);
     }
 
-    .topbar-controls {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
+    .topbar-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
     .segmented {
       display: inline-flex;
@@ -294,10 +254,11 @@
       border-radius: var(--radius-pill);
       background: var(--surface-2);
       border: 1.5px solid var(--border);
+      flex-wrap: wrap;
     }
 
     .segmented button {
-      padding: 5px 12px;
+      padding: 5px 11px;
       border-radius: var(--radius-pill);
       font-size: 12px;
       font-weight: 700;
@@ -332,7 +293,7 @@
       transform: translateY(-1px);
     }
 
-    /* Main Workspace Grid */
+    /* Workspace Grid */
     .workspace {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
@@ -341,15 +302,11 @@
     }
 
     @media (min-width: 920px) {
-      .workspace {
-        grid-template-columns: minmax(0, 1.25fr) 360px;
-      }
-      .app-shell {
-        padding-bottom: 40px;
-      }
+      .workspace { grid-template-columns: minmax(0, 1.3fr) 360px; }
+      .app-shell { padding-bottom: 40px; }
     }
 
-    /* Summary Strip */
+    /* Metrics Strip */
     .metrics-strip {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -365,36 +322,13 @@
       padding: 10px 13px;
       box-shadow: var(--shadow-sm);
     }
+    .metric:nth-child(2) { border-top-color: var(--magic-sky); }
+    .metric:nth-child(3) { border-top-color: var(--magic-gold); }
+    .metric-label { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 3px; }
+    .metric-value { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; }
+    .metric-note { font-size: 11px; color: var(--text-muted); margin-top: 3px; }
 
-    .metric:nth-child(2) {
-      border-top-color: var(--magic-sky);
-    }
-
-    .metric:nth-child(3) {
-      border-top-color: var(--magic-gold);
-    }
-
-    .metric-label {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--text-secondary);
-      margin-bottom: 3px;
-    }
-
-    .metric-value {
-      font-size: 19px;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      line-height: 1.2;
-    }
-
-    .metric-note {
-      font-size: 11px;
-      color: var(--text-muted);
-      margin-top: 3px;
-    }
-
-    /* Navigation Tabs */
+    /* Tabs */
     .tabs {
       display: flex;
       gap: 5px;
@@ -453,20 +387,10 @@
       border: 2px solid var(--border);
       background: var(--surface);
     }
+    .notice-banner.warning { background: var(--warning-bg); border-color: var(--warning-border); color: var(--warning-ink); }
+    .notice-banner.closed { background: var(--danger-soft); border-color: var(--magic-coral); color: var(--danger); }
 
-    .notice-banner.warning {
-      background: var(--warning-bg);
-      border-color: var(--warning-border);
-      color: var(--warning-ink);
-    }
-
-    .notice-banner.closed {
-      background: var(--danger-soft);
-      border-color: var(--magic-coral);
-      color: var(--danger);
-    }
-
-    /* Player Lookup Bar */
+    /* Player Lookup */
     .lookup-bar {
       display: flex;
       align-items: center;
@@ -489,11 +413,7 @@
       font-size: 13px;
       outline: none;
     }
-
-    .lookup-bar input:focus {
-      border-color: var(--magic-sky);
-      box-shadow: var(--hover-glow);
-    }
+    .lookup-bar input:focus { border-color: var(--magic-sky); box-shadow: var(--hover-glow); }
 
     .lookup-result {
       font-size: 12px;
@@ -504,12 +424,9 @@
       font-weight: 800;
       white-space: nowrap;
     }
+    .lookup-result:empty { display: none; }
 
-    .lookup-result:empty {
-      display: none;
-    }
-
-    /* Section Panels (.CommonBox inspired crisp framed cards) */
+    /* Panels */
     .panel {
       background: var(--surface);
       border: 2px solid var(--panel-ring);
@@ -529,32 +446,15 @@
       background: var(--surface-2);
     }
 
-    /* Official MAGiCAL Aqua-to-Emerald header for active PLAY panel */
     .panel-header.magic-play {
       background: linear-gradient(90deg, #12b4ff 0%, #32d6b6 52%, #1bbc5e 100%);
       color: #ffffff;
       border-bottom: 2px solid var(--magic-forest);
     }
-
-    .panel-header.magic-play .panel-meta {
-      color: rgba(255, 255, 255, 0.92);
-      font-weight: 700;
-    }
-
-    .panel-header.magic-wait {
-      background: linear-gradient(90deg, rgba(49, 157, 248, 0.14) 0%, rgba(69, 231, 233, 0.14) 100%);
-    }
-
-    .panel-header.magic-epd {
-      background: var(--magic-forest);
-      color: #ffffff;
-      border-bottom: 2px solid #145430;
-    }
-
-    .panel-header.magic-epd .panel-meta {
-      color: var(--magic-lime);
-      font-weight: 700;
-    }
+    .panel-header.magic-play .panel-meta { color: rgba(255, 255, 255, 0.94); font-weight: 700; }
+    .panel-header.magic-wait { background: linear-gradient(90deg, rgba(49, 157, 248, 0.14) 0%, rgba(69, 231, 233, 0.14) 100%); }
+    .panel-header.magic-epd { background: var(--magic-forest); color: #ffffff; border-bottom: 2px solid #145430; }
+    .panel-header.magic-epd .panel-meta { color: var(--magic-lime); font-weight: 700; }
 
     .panel-title {
       margin: 0;
@@ -565,53 +465,161 @@
       align-items: center;
       gap: 8px;
     }
+    .panel-meta { font-size: 12px; color: var(--text-secondary); font-weight: 600; }
 
-    .panel-meta {
+    /* Machine Session Cards (Inside PLAY panel) */
+    .machine-cards {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 12px;
+      background: var(--surface-2);
+    }
+
+    .machine-card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .machine-card.is-overtime {
+      border-color: var(--magic-coral);
+    }
+
+    .machine-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 13px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .machine-head-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .machine-badge {
+      font-size: 12px;
+      font-weight: 800;
+      padding: 2px 9px;
+      border-radius: var(--radius-pill);
+      background: var(--magic-forest);
+      color: #ffffff;
+    }
+
+    .countdown-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--accent-soft);
+      color: var(--magic-forest);
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    [data-theme="dark"] .countdown-pill {
+      color: #6ef0aa;
+    }
+
+    .countdown-pill.warn {
+      background: var(--warning-bg);
+      color: var(--warning-ink);
+    }
+
+    .countdown-pill.overtime {
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+
+    .machine-tools {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .mini-btn {
+      height: 26px;
+      padding: 0 8px;
+      border-radius: var(--radius-pill);
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      transition: background var(--transition), border-color var(--transition), color var(--transition);
+    }
+
+    .mini-btn:hover:not(:disabled) {
+      background: var(--surface-hover);
+      border-color: var(--magic-mint);
+      color: var(--text);
+    }
+
+    .mini-btn.danger:hover:not(:disabled) {
+      background: var(--danger-soft);
+      border-color: var(--magic-coral);
+      color: var(--danger);
+    }
+
+    .progress-track {
+      height: 4px;
+      width: 100%;
+      background: var(--border);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #12b4ff 0%, #1bbc5e 100%);
+      transition: width 300ms linear;
+    }
+
+    .progress-fill.solo { background: linear-gradient(90deg, #45e7e9 0%, #319df8 100%); }
+    .progress-fill.rental { background: linear-gradient(90deg, #ffd21f 0%, #ff9c24 100%); }
+    .progress-fill.overtime { background: var(--magic-coral); }
+
+    .machine-hint {
+      padding: 7px 13px;
       font-size: 12px;
       color: var(--text-secondary);
-      font-weight: 600;
+      background: var(--surface-2);
+      border-top: 1px dashed var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
     }
 
     /* Queue Rows */
-    .queue-list {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-    }
+    .queue-list { list-style: none; margin: 0; padding: 0; }
 
     .queue-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 12px 15px;
+      padding: 11px 14px;
       border-bottom: 1px solid var(--border);
       transition: background var(--transition);
     }
+    .queue-row:last-child { border-bottom: 0; }
+    .queue-row:hover { background: var(--surface-2); }
+    .queue-row.is-pending { background: var(--warning-bg); }
+    .queue-row.is-highlighted { background: var(--sky-soft); box-shadow: inset 4px 0 0 var(--magic-sky); }
 
-    .queue-row:last-child {
-      border-bottom: 0;
-    }
-
-    .queue-row:hover {
-      background: var(--surface-2);
-    }
-
-    .queue-row.is-pending {
-      background: var(--warning-bg);
-    }
-
-    .queue-row.is-highlighted {
-      background: var(--sky-soft);
-      box-shadow: inset 4px 0 0 var(--magic-sky);
-    }
-
-    .row-left {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      min-width: 0;
-    }
+    .row-left { display: flex; align-items: center; gap: 11px; min-width: 0; }
 
     .rank-num {
       width: 32px;
@@ -634,22 +642,9 @@
       box-shadow: 0 0 0 1.5px var(--magic-forest);
     }
 
-    .card-info {
-      min-width: 0;
-    }
-
-    .card-main {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-
-    .card-tail {
-      font-size: 17px;
-      font-weight: 800;
-      letter-spacing: 0.04em;
-    }
+    .card-info { min-width: 0; }
+    .card-main { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .card-tail { font-size: 16px; font-weight: 800; letter-spacing: 0.03em; }
 
     .tag {
       font-size: 11px;
@@ -661,48 +656,20 @@
       border: 1px solid var(--border);
     }
 
-    .tag-play-pill {
-      background: #ffffff;
-      color: var(--magic-forest);
-      border: 0;
-      font-weight: 800;
+    .tag-play-pill { background: #ffffff; color: var(--magic-forest); border: 0; font-weight: 800; }
+    .tag-mode-pair { background: var(--accent-soft); color: var(--magic-forest); border-color: transparent; }
+    [data-theme="dark"] .tag-mode-pair { color: #6ef0aa; }
+
+    .tag-mode-solo { background: var(--sky-soft); color: var(--sky-ink); border-color: transparent; }
+
+    .tag-mode-rental {
+      background: var(--rental-soft);
+      color: var(--rental-ink);
+      border-color: rgba(255, 156, 36, 0.4);
     }
 
-    .tag-machine {
-      background: var(--sky-soft);
-      color: var(--magic-sky);
-      border-color: transparent;
-    }
-
-    [data-theme="light"] .tag-machine {
-      color: #0369a1;
-    }
-
-    .tag-pending {
-      background: var(--magic-yellow);
-      color: #3d2400;
-      border-color: var(--magic-orange);
-    }
-
-    .tag-overtime {
-      background: rgba(255, 156, 36, 0.18);
-      color: #c25900;
-      border-color: rgba(255, 156, 36, 0.45);
-    }
-
-    [data-theme="dark"] .tag-overtime {
-      color: #ffb85c;
-    }
-
-    .tag-manual {
-      background: var(--accent-soft);
-      color: var(--magic-forest);
-      border-color: transparent;
-    }
-
-    [data-theme="dark"] .tag-manual {
-      color: #5eeaa0;
-    }
+    .tag-pending { background: var(--magic-yellow); color: #3d2400; border-color: var(--magic-orange); }
+    .tag-manual { background: var(--orange-soft); color: var(--orange-ink); border-color: transparent; }
 
     .card-sub {
       font-size: 12px;
@@ -710,20 +677,15 @@
       margin-top: 2px;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
       flex-wrap: wrap;
     }
 
-    .row-actions {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      flex-shrink: 0;
-    }
+    .row-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
 
     .act-btn {
-      height: 30px;
-      padding: 0 10px;
+      height: 29px;
+      padding: 0 9px;
       border-radius: var(--radius-pill);
       font-size: 12px;
       font-weight: 700;
@@ -732,27 +694,12 @@
       color: var(--text-secondary);
       transition: background var(--transition), color var(--transition), border-color var(--transition);
     }
+    .act-btn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); border-color: var(--magic-mint); }
+    .act-btn.danger:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); border-color: var(--magic-coral); }
 
-    .act-btn:hover:not(:disabled) {
-      background: var(--surface-hover);
-      color: var(--text);
-      border-color: var(--magic-mint);
-    }
+    .empty-state { padding: 30px 16px; text-align: center; color: var(--text-muted); font-size: 13px; }
 
-    .act-btn.danger:hover:not(:disabled) {
-      background: var(--danger-soft);
-      color: var(--danger);
-      border-color: var(--magic-coral);
-    }
-
-    .empty-state {
-      padding: 34px 16px;
-      text-align: center;
-      color: var(--text-muted);
-      font-size: 13px;
-    }
-
-    /* Sticky Admin Bottom Bar */
+    /* Sticky Admin Bar */
     .admin-bar {
       position: fixed;
       left: 0;
@@ -764,7 +711,8 @@
       padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
       display: flex;
       justify-content: center;
-      gap: 10px;
+      gap: 8px;
+      flex-wrap: wrap;
       box-shadow: var(--shadow-md);
     }
 
@@ -780,7 +728,6 @@
       }
     }
 
-    /* Official MAGiCAL Coral-Crimson Pill CTA Button */
     .btn-primary {
       height: 40px;
       padding: 0 18px;
@@ -797,20 +744,16 @@
       gap: 6px;
       transition: filter var(--transition), transform var(--transition), box-shadow var(--transition);
     }
-
     .btn-primary:hover:not(:disabled) {
       filter: brightness(1.06);
       box-shadow: 0 0 0 1.5px #b8233f, var(--hover-glow);
       transform: translateY(-1px);
     }
-
-    .btn-primary:active:not(:disabled) {
-      transform: translateY(1px);
-    }
+    .btn-primary:active:not(:disabled) { transform: translateY(1px); }
 
     .btn-secondary {
       height: 40px;
-      padding: 0 15px;
+      padding: 0 14px;
       border-radius: var(--radius-pill);
       background: var(--surface);
       border: 2px solid var(--panel-ring);
@@ -823,38 +766,21 @@
       gap: 6px;
       transition: background var(--transition), box-shadow var(--transition);
     }
-
-    .btn-secondary:hover:not(:disabled) {
-      background: var(--surface-hover);
-      box-shadow: var(--hover-glow);
-    }
+    .btn-secondary:hover:not(:disabled) { background: var(--surface-hover); box-shadow: var(--hover-glow); }
 
     /* Logs */
-    .log-list {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-    }
-
+    .log-list { list-style: none; margin: 0; padding: 0; }
     .log-item {
       display: grid;
-      grid-template-columns: 56px minmax(0, 1fr);
+      grid-template-columns: 54px minmax(0, 1fr);
       gap: 10px;
       padding: 10px 15px;
       border-bottom: 1px solid var(--border);
       font-size: 13px;
       align-items: baseline;
     }
-
-    .log-item:last-child {
-      border-bottom: 0;
-    }
-
-    .log-time {
-      font-size: 12px;
-      color: var(--text-muted);
-    }
-
+    .log-item:last-child { border-bottom: 0; }
+    .log-time { font-size: 12px; color: var(--text-muted); }
     .log-actor {
       font-size: 11px;
       font-weight: 700;
@@ -862,48 +788,25 @@
       border-radius: var(--radius-pill);
       margin-right: 6px;
       background: var(--sky-soft);
-      color: var(--magic-sky);
+      color: var(--sky-ink);
     }
-
-    [data-theme="light"] .log-actor {
-      color: #0369a1;
-    }
-
-    .log-actor.admin {
-      background: var(--accent-soft);
-      color: var(--magic-forest);
-    }
-
-    [data-theme="dark"] .log-actor.admin {
-      color: #5eeaa0;
-    }
+    .log-actor.admin { background: var(--accent-soft); color: var(--magic-forest); }
+    [data-theme="dark"] .log-actor.admin { color: #5eeaa0; }
 
     /* Settings */
     .setting-row {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 14px;
-      padding: 14px 15px;
+      gap: 12px;
+      padding: 13px 15px;
       border-bottom: 1px solid var(--border);
     }
+    .setting-row:last-child { border-bottom: 0; }
+    .setting-title { font-size: 13px; font-weight: 700; }
+    .setting-desc { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
 
-    .setting-row:last-child {
-      border-bottom: 0;
-    }
-
-    .setting-title {
-      font-size: 13px;
-      font-weight: 700;
-    }
-
-    .setting-desc {
-      font-size: 12px;
-      color: var(--text-muted);
-      margin-top: 2px;
-    }
-
-    /* Toggle Switch */
     .switch {
       position: relative;
       width: 46px;
@@ -914,7 +817,6 @@
       flex-shrink: 0;
       transition: background var(--transition), border-color var(--transition);
     }
-
     .switch::after {
       content: "";
       position: absolute;
@@ -926,22 +828,10 @@
       background: var(--magic-forest);
       transition: transform var(--transition), background var(--transition);
     }
+    [data-theme="dark"] .switch::after { background: #9fd1be; }
+    .switch[aria-checked="true"] { background: var(--magic-coral); border-color: var(--magic-coral); }
+    .switch[aria-checked="true"]::after { transform: translateX(20px); background: #ffffff; }
 
-    [data-theme="dark"] .switch::after {
-      background: #9fd1be;
-    }
-
-    .switch[aria-checked="true"] {
-      background: var(--magic-coral);
-      border-color: var(--magic-coral);
-    }
-
-    .switch[aria-checked="true"]::after {
-      transform: translateX(20px);
-      background: #ffffff;
-    }
-
-    /* Hold-to-clear dangerous button */
     .hold-clear-btn {
       position: relative;
       width: 100%;
@@ -956,34 +846,12 @@
       user-select: none;
       -webkit-user-select: none;
     }
+    .hold-clear-progress { position: absolute; inset: 0; width: 0%; background: var(--magic-coral); opacity: 0.28; pointer-events: none; }
+    .hold-clear-label { position: relative; z-index: 1; }
 
-    .hold-clear-progress {
-      position: absolute;
-      inset: 0;
-      width: 0%;
-      background: var(--magic-coral);
-      opacity: 0.28;
-      pointer-events: none;
-    }
-
-    .hold-clear-label {
-      position: relative;
-      z-index: 1;
-    }
-
-    /* Right Column: Hardware Mirror & Simulator */
-    .side-column {
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    @media (min-width: 920px) {
-      .side-column {
-        position: sticky;
-        top: 16px;
-      }
-    }
+    /* Side Column: E-Paper Mirror & Simulator */
+    .side-column { display: flex; flex-direction: column; gap: 14px; }
+    @media (min-width: 920px) { .side-column { position: sticky; top: 16px; } }
 
     .epd-frame {
       background: var(--epd-bezel);
@@ -993,7 +861,6 @@
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
     }
 
-    /* E-Paper stays true B&W hardware monochrome */
     .epd-screen {
       background: var(--epd-paper);
       color: var(--epd-ink);
@@ -1003,16 +870,13 @@
       font-variant-numeric: tabular-nums;
       position: relative;
       overflow: hidden;
-      min-height: 256px;
+      min-height: 262px;
       display: flex;
       flex-direction: column;
       border: 2px solid #ffffff;
       transition: filter 120ms linear;
     }
-
-    .epd-screen.flashing {
-      filter: invert(1);
-    }
+    .epd-screen.flashing { filter: invert(1); }
 
     .epd-header {
       display: flex;
@@ -1024,40 +888,20 @@
       border-bottom: 2px solid var(--epd-ink);
       letter-spacing: 0.02em;
     }
-
-    .epd-rows {
-      flex: 1;
-      padding: 4px 0;
-    }
-
+    .epd-rows { flex: 1; padding: 4px 0; }
     .epd-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
       padding: 2px 4px;
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 800;
-      line-height: 1.45;
+      line-height: 1.48;
+      gap: 6px;
     }
-
-    .epd-row.inverted {
-      background: var(--epd-ink);
-      color: var(--epd-paper);
-    }
-
-    .epd-row.play-divider {
-      border-bottom: 1.5px solid var(--epd-ink);
-      margin-bottom: 2px;
-      padding-bottom: 3px;
-    }
-
-    .epd-more {
-      text-align: right;
-      font-size: 12px;
-      font-weight: 700;
-      padding: 2px 4px;
-    }
-
+    .epd-row.inverted { background: var(--epd-ink); color: var(--epd-paper); }
+    .epd-row.play-divider { border-bottom: 1.5px solid var(--epd-ink); margin-bottom: 2px; padding-bottom: 3px; }
+    .epd-more { text-align: right; font-size: 12px; font-weight: 700; padding: 2px 4px; }
     .epd-footer {
       border-top: 2px solid var(--epd-ink);
       padding-top: 5px;
@@ -1067,7 +911,6 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-
     .epd-caption {
       display: flex;
       justify-content: space-between;
@@ -1078,20 +921,9 @@
       font-weight: 600;
     }
 
-    /* Simulator Panel */
-    .sim-grid {
-      padding: 12px 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .sim-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 7px;
-    }
-
+    /* Simulator */
+    .sim-grid { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+    .sim-chips { display: flex; flex-wrap: wrap; gap: 7px; }
     .sim-chip {
       padding: 6px 11px;
       border-radius: var(--radius-pill);
@@ -1102,18 +934,8 @@
       color: var(--text);
       transition: background var(--transition), border-color var(--transition), box-shadow var(--transition);
     }
-
-    .sim-chip:hover {
-      background: var(--surface-hover);
-      border-color: var(--magic-emerald);
-      box-shadow: var(--hover-glow);
-    }
-
-    .sim-hint {
-      font-size: 12px;
-      color: var(--text-muted);
-      line-height: 1.5;
-    }
+    .sim-chip:hover { background: var(--surface-hover); border-color: var(--magic-emerald); box-shadow: var(--hover-glow); }
+    .sim-hint { font-size: 12px; color: var(--text-muted); line-height: 1.55; }
 
     /* Modal */
     .modal-backdrop {
@@ -1126,14 +948,11 @@
       justify-content: center;
       padding: 16px;
     }
-
-    .modal-backdrop.open {
-      display: flex;
-    }
+    .modal-backdrop.open { display: flex; }
 
     .modal {
       width: 100%;
-      max-width: 390px;
+      max-width: 430px;
       background: var(--surface);
       border: 2px solid var(--panel-ring);
       border-radius: var(--radius-lg);
@@ -1149,34 +968,12 @@
       background: linear-gradient(90deg, #1bbc5e 0%, #41b48f 100%);
       color: #ffffff;
     }
+    .modal-head h2 { margin: 0; font-size: 15px; font-weight: 800; }
+    .modal-head .act-btn { background: rgba(255, 255, 255, 0.2); border-color: rgba(255, 255, 255, 0.5); color: #ffffff; }
 
-    .modal-head h2 {
-      margin: 0;
-      font-size: 15px;
-      font-weight: 800;
-    }
+    .modal-body { padding: 16px; display: flex; flex-direction: column; gap: 13px; }
 
-    .modal-head .act-btn {
-      background: rgba(255, 255, 255, 0.2);
-      border-color: rgba(255, 255, 255, 0.5);
-      color: #ffffff;
-    }
-
-    .modal-body {
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .field label {
-      display: block;
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--text-secondary);
-      margin-bottom: 6px;
-    }
-
+    .field label { display: block; font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px; }
     .field input {
       width: 100%;
       background: var(--surface-2);
@@ -1186,10 +983,52 @@
       font-size: 14px;
       outline: none;
     }
+    .field input:focus { border-color: var(--magic-emerald); box-shadow: var(--hover-glow); }
 
-    .field input:focus {
+    .mode-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .mode-card {
+      text-align: left;
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+      border: 1.5px solid var(--border);
+      transition: border-color var(--transition), background var(--transition), box-shadow var(--transition);
+    }
+
+    .mode-card.active {
+      background: var(--accent-soft);
       border-color: var(--magic-emerald);
       box-shadow: var(--hover-glow);
+    }
+
+    .mode-card-title { font-size: 13px; font-weight: 800; }
+    .mode-card-desc { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+    .duration-presets {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .preset-btn {
+      padding: 5px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-2);
+      border: 1.5px solid var(--border);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+    .preset-btn.active {
+      background: var(--magic-yellow);
+      border-color: var(--magic-orange);
+      color: #3d2400;
     }
 
     .modal-foot {
@@ -1212,7 +1051,6 @@
       pointer-events: none;
       max-width: calc(100vw - 32px);
     }
-
     .toast {
       background: var(--magic-forest);
       border: 2px solid #ffffff;
@@ -1224,54 +1062,21 @@
       box-shadow: var(--shadow-md);
       animation: toast-in 180ms ease-out;
     }
-
     @keyframes toast-in {
       from { opacity: 0; transform: translateY(-6px); }
       to { opacity: 1; transform: translateY(0); }
     }
 
-    .hidden {
-      display: none !important;
-    }
+    .hidden { display: none !important; }
 
-    .hw-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
-      padding: 12px 15px;
-    }
+    .hw-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 12px 15px; }
+    .hw-kv { background: var(--surface-2); border: 1.5px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; }
+    .hw-k { font-size: 11px; color: var(--text-muted); font-weight: 600; }
+    .hw-v { font-size: 12px; font-weight: 700; margin-top: 2px; }
 
-    .hw-kv {
-      background: var(--surface-2);
-      border: 1.5px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 8px 10px;
-    }
+    .player-guide { padding: 12px 15px; font-size: 12px; color: var(--text-secondary); line-height: 1.7; }
+    .player-guide strong { color: var(--text); }
 
-    .hw-k {
-      font-size: 11px;
-      color: var(--text-muted);
-      font-weight: 600;
-    }
-
-    .hw-v {
-      font-size: 12px;
-      font-weight: 700;
-      margin-top: 2px;
-    }
-
-    .player-guide {
-      padding: 12px 15px;
-      font-size: 12px;
-      color: var(--text-secondary);
-      line-height: 1.65;
-    }
-
-    .player-guide strong {
-      color: var(--text);
-    }
-
-    /* Official Forest Green Footer Accent */
     .app-footer {
       margin-top: 20px;
       padding: 11px 16px;
@@ -1285,11 +1090,7 @@
       align-items: center;
       gap: 8px;
     }
-
-    .app-footer .lime-accent {
-      color: var(--magic-lime);
-      font-weight: 700;
-    }
+    .app-footer .lime-accent { color: var(--magic-lime); font-weight: 700; }
   </style>
 </head>
 <body>
@@ -1304,7 +1105,7 @@
         <div>
           <div class="brand-heading">
             <h1 class="brand-title">MAIMAI QUEUE</h1>
-            <span class="version-ribbon mono">MAGiCAL</span>
+            <span class="version-ribbon">MAGiCAL</span>
           </div>
           <div class="brand-sub">
             <span class="status-dot" id="sync-status">ESP32 已连接</span>
@@ -1329,14 +1130,14 @@
         <!-- Metrics -->
         <section class="metrics-strip" aria-label="队列概览">
           <div class="metric">
-            <div class="metric-label">当前排队</div>
+            <div class="metric-label">当前队列</div>
             <div class="metric-value mono"><span id="metric-count">0</span><span style="font-size:13px;color:var(--text-muted);font-weight:600;"> / 24</span></div>
-            <div class="metric-note" id="metric-slots">1 台机 · 2 个上机位</div>
+            <div class="metric-note" id="metric-slots">2 台机 · 拼机/单刷/包机</div>
           </div>
           <div class="metric">
-            <div class="metric-label">预计等待</div>
+            <div class="metric-label">新入队预计等待</div>
             <div class="metric-value mono" id="metric-wait">0 分</div>
-            <div class="metric-note">按每 pc 约 14 分钟估算</div>
+            <div class="metric-note" id="metric-wait-note">结合单刷/拼机/包机倒计时</div>
           </div>
           <div class="metric">
             <div class="metric-label">入队状态</div>
@@ -1345,7 +1146,7 @@
           </div>
         </section>
 
-        <!-- Closed / Pending Banners -->
+        <!-- Banners -->
         <div id="closed-banner" class="notice-banner closed hidden" role="status">
           <span><strong>闭店模式已开启</strong>：暂停新卡刷卡入队，已在队玩家仍可正常刷卡退出。</span>
         </div>
@@ -1367,14 +1168,14 @@
           </button>
         </nav>
 
-        <!-- Player Lookup (visible in Player mode) -->
+        <!-- Player Lookup -->
         <div id="player-lookup" class="lookup-bar hidden">
           <input
             type="text"
             id="lookup-input"
             class="mono"
             maxlength="6"
-            placeholder="输入你的卡号后 4~6 位，快速定位顺位…"
+            placeholder="输入你的卡号后 4~6 位，查看顺位与预计等待…"
             aria-label="查找我的尾号"
           />
           <span id="lookup-result" class="lookup-result"></span>
@@ -1385,9 +1186,9 @@
           <section class="panel" aria-label="正在上机">
             <div class="panel-header magic-play">
               <h2 class="panel-title">正在上机 <span class="tag tag-play-pill mono">PLAY</span></h2>
-              <span class="panel-meta" id="play-panel-meta">前 2 位</span>
+              <span class="panel-meta" id="play-panel-meta"></span>
             </div>
-            <ul class="queue-list" id="play-list"></ul>
+            <div class="machine-cards" id="play-machines"></div>
           </section>
 
           <section class="panel" aria-label="等待队列">
@@ -1398,23 +1199,24 @@
             <ul class="queue-list" id="wait-list"></ul>
           </section>
 
-          <!-- Player Rules Card (Player mode only) -->
-          <section id="player-guide-panel" class="panel hidden" aria-label="刷卡说明">
+          <!-- Player Guide -->
+          <section id="player-guide-panel" class="panel hidden" aria-label="排机模式与刷卡规则">
             <div class="panel-header">
-              <h2 class="panel-title">刷卡排队规则</h2>
+              <h2 class="panel-title">排机模式与刷卡说明</h2>
               <span class="panel-meta">仅存尾号，不读余额</span>
             </div>
             <div class="player-guide">
-              <div><strong>入队：</strong>刷一次加入队尾。卡贴着不拿开只算一次。</div>
-              <div><strong>退队：</strong>已在队列中的卡刷一次后，墨水屏反色提示，<strong><span id="guide-window-sec">5</span> 秒内再刷一次</strong>确认退出。</div>
-              <div><strong>支持卡种：</strong>实体交通联合卡、手机快捷交通卡（Apple Pay / 钱包）、固定 UID 的 ISO14443A 卡（部分 Mifare Aime / 门禁卡）。暂不支持 FeliCa，无卡玩家可联系现场管理员代排。</div>
+              <div><strong>两人拼机（4 曲）：</strong>相邻两位拼机玩家自动配对共用 1 台机，计时按 4 曲（默认 <span id="guide-pair-min">14</span> 分钟）。</div>
+              <div><strong>一人单刷（3 曲）：</strong>独自占用整台机台，上机即启动 3 曲倒计时（默认 <span id="guide-solo-min">10</span> 分钟），不与后方拼机。</div>
+              <div><strong>固定时长包机（单人 / 双人）：</strong>占用整台机台并按预约时长倒计时（如 30/60/90 分钟），后方等待时间会自动计入包机剩余时长。</div>
+              <div><strong>退队方式：</strong>已在队中的卡刷一次提示确认，<strong><span id="guide-window-sec">5</span> 秒内再刷一次</strong>退出。</div>
             </div>
           </section>
 
-          <!-- Sticky Admin Actions -->
+          <!-- Sticky Admin Bar -->
           <div id="admin-action-bar" class="admin-bar">
             <button type="button" id="btn-next-head" class="btn-primary">下一位（移出 #1）</button>
-            <button type="button" id="btn-manual-open" class="btn-secondary">+ 手动代排</button>
+            <button type="button" id="btn-manual-open" class="btn-secondary">+ 添加 / 预约包机</button>
             <button type="button" id="btn-full-refresh" class="btn-secondary">墨水屏清残影</button>
           </div>
         </div>
@@ -1432,21 +1234,59 @@
 
         <!-- VIEW: SETTINGS -->
         <div id="view-settings" class="hidden">
-          <section class="panel" aria-label="机厅与队列规则设置">
+          <section class="panel" aria-label="机厅与排机规则设置">
             <div class="panel-header">
               <h2 class="panel-title">运行参数（写入 NVS 闪存）</h2>
               <span class="panel-meta">修改后即时同步</span>
             </div>
+
             <div class="setting-row">
               <div>
                 <div class="setting-title">舞萌机台数量</div>
-                <div class="setting-desc">对应 config::kMachineCount，每台机 2 个 PLAY 位置</div>
+                <div class="setting-desc">对应 config::kMachineCount，按单刷/拼机/包机动态分配机台</div>
               </div>
               <div class="segmented" id="machine-count-group" role="group" aria-label="机台数量">
-                <button type="button" data-machines="1" class="active">1 台</button>
-                <button type="button" data-machines="2">2 台</button>
+                <button type="button" data-machines="1">1 台</button>
+                <button type="button" data-machines="2" class="active">2 台</button>
                 <button type="button" data-machines="3">3 台</button>
                 <button type="button" data-machines="4">4 台</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">新刷卡默认排机模式</div>
+                <div class="setting-desc">现场 NFC 刷卡入队时的默认身份，管理员可随时单独修改</div>
+              </div>
+              <div class="segmented" id="default-mode-group" role="group" aria-label="默认模式">
+                <button type="button" data-mode="pair" class="active">两人拼机</button>
+                <button type="button" data-mode="solo">一人单刷</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">一人单刷倒计时（3 首歌）</div>
+                <div class="setting-desc">单人独享机台 3 曲的倒计时基准</div>
+              </div>
+              <div class="segmented" id="solo-min-group" role="group" aria-label="单刷时长">
+                <button type="button" data-min="8">8 分</button>
+                <button type="button" data-min="10" class="active">10 分</button>
+                <button type="button" data-min="12">12 分</button>
+                <button type="button" data-min="15">15 分</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">两人拼机倒计时（4 首歌）</div>
+                <div class="setting-desc">双人拼机 4 曲的倒计时基准</div>
+              </div>
+              <div class="segmented" id="pair-min-group" role="group" aria-label="拼机时长">
+                <button type="button" data-min="12">12 分</button>
+                <button type="button" data-min="14" class="active">14 分</button>
+                <button type="button" data-min="16">16 分</button>
+                <button type="button" data-min="18">18 分</button>
               </div>
             </div>
 
@@ -1520,7 +1360,7 @@
         </div>
       </main>
 
-      <!-- Right Column: 4.2" E-Paper Live Mirror + NFC Tap Simulator -->
+      <!-- Right Column: E-Paper Live Mirror + Tap Simulator -->
       <aside class="side-column" aria-label="硬件实时镜像与刷卡模拟">
         <section class="panel">
           <div class="panel-header magic-epd">
@@ -1549,17 +1389,18 @@
         <section class="panel">
           <div class="panel-header">
             <h2 class="panel-title">现场刷卡模拟器</h2>
-            <span class="panel-meta">体验原型联动</span>
+            <span class="panel-meta">测试多模式排机</span>
           </div>
           <div class="sim-grid">
             <div class="sim-chips">
-              <button type="button" class="sim-chip" id="sim-tap-new">刷一张新交通卡</button>
+              <button type="button" class="sim-chip" id="sim-tap-pair">刷卡（两人拼机）</button>
+              <button type="button" class="sim-chip" id="sim-tap-solo">刷卡（一人单刷 3曲）</button>
               <button type="button" class="sim-chip" id="sim-tap-collide">刷末 4 位重号卡</button>
-              <button type="button" class="sim-chip" id="sim-tap-head">刷队首卡（连点退队）</button>
-              <button type="button" class="sim-chip" id="sim-tap-unsupported">刷未设快捷卡的手机</button>
+              <button type="button" class="sim-chip" id="sim-tap-head">刷队首（连点退队）</button>
+              <button type="button" class="sim-chip" id="sim-tap-unsupported">刷随机 UID 手机</button>
             </div>
             <div class="sim-hint">
-              采用 <span class="mono">maimai でらっくす MAGiCAL</span> 主题配色（翡翠绿 / 湖水青 / 珊瑚红 CTA / 星芒黄），已复刻 <span class="mono">QueueManager</span> 的重号自动扩位（4→6 位）与二次刷卡退队窗口。
+              支持 <strong>两人拼机（4曲）</strong>、<strong>一人单刷（3曲倒计时占整机）</strong> 与 <strong>单/双人固定时长包机</strong>。点击列表中任意玩家的「改模式」按钮可随时切换或预约包机，预计等待时间会按各机台实时剩余倒计时自动推算。
             </div>
           </div>
         </section>
@@ -1568,58 +1409,102 @@
 
     <footer class="app-footer">
       <span>maimai-nfc-queue · 仅存加盐散列与末位数字</span>
-      <span class="lime-accent mono">Theme: maimai DX MAGiCAL</span>
+      <span class="lime-accent mono">maimai DX MAGiCAL · Noto Sans</span>
     </footer>
   </div>
 
-  <!-- Modal: Manual Add Entry -->
-  <div class="modal-backdrop" id="manual-modal" role="dialog" aria-modal="true" aria-labelledby="manual-modal-title">
+  <!-- Modal: Add Entry / Edit Mode & Rental Duration -->
+  <div class="modal-backdrop" id="entry-modal" role="dialog" aria-modal="true" aria-labelledby="entry-modal-title">
     <div class="modal">
       <div class="modal-head">
-        <h2 id="manual-modal-title">手动代排入队</h2>
-        <button type="button" class="act-btn" id="manual-modal-close" aria-label="关闭">关闭</button>
+        <h2 id="entry-modal-title">添加玩家 / 预约包机</h2>
+        <button type="button" class="act-btn" id="entry-modal-close" aria-label="关闭">关闭</button>
       </div>
-      <form id="manual-form">
+      <form id="entry-form">
         <div class="modal-body">
-          <div class="field">
-            <label for="manual-tail-input">显示尾号 / 代号（4~6 位数字或字母）</label>
-            <input id="manual-tail-input" class="mono" type="text" maxlength="6" placeholder="例如 0421 或 FELICA" required />
+          <div class="field" id="modal-tail-field">
+            <label for="modal-tail-input">显示尾号 / 代号（4~6 位数字或字母）</label>
+            <input id="modal-tail-input" class="mono" type="text" maxlength="6" placeholder="例如 0421 或 FELICA" />
           </div>
+
           <div class="field">
-            <label for="manual-note-input">现场备注（可选，仅网页管理可见）</label>
-            <input id="manual-note-input" type="text" maxlength="16" placeholder="例如：黑衣 / FeliCa Aime 卡" />
+            <label>选择游玩模式</label>
+            <div class="mode-grid" id="modal-mode-grid">
+              <button type="button" class="mode-card active" data-pick-mode="pair">
+                <div class="mode-card-title">两人拼机</div>
+                <div class="mode-card-desc">占半台机 · 4 曲倒计时</div>
+              </button>
+              <button type="button" class="mode-card" data-pick-mode="solo">
+                <div class="mode-card-title">一人单刷</div>
+                <div class="mode-card-desc">占整台机 · 3 曲倒计时</div>
+              </button>
+              <button type="button" class="mode-card" data-pick-mode="rental_solo">
+                <div class="mode-card-title">单人包机</div>
+                <div class="mode-card-desc">1 人占整机 · 固定时长</div>
+              </button>
+              <button type="button" class="mode-card" data-pick-mode="rental_duo">
+                <div class="mode-card-title">双人包机</div>
+                <div class="mode-card-desc">2 人占整机 · 固定时长</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="field hidden" id="modal-rental-field">
+            <label for="modal-duration-input">包机固定时长（分钟）</label>
+            <div class="duration-presets" id="modal-duration-presets" style="margin-bottom:8px;">
+              <button type="button" class="preset-btn" data-mins="30">30 分钟</button>
+              <button type="button" class="preset-btn active" data-mins="60">60 分钟</button>
+              <button type="button" class="preset-btn" data-mins="90">90 分钟</button>
+              <button type="button" class="preset-btn" data-mins="120">120 分钟</button>
+            </div>
+            <input id="modal-duration-input" class="mono" type="number" min="5" max="360" step="5" value="60" placeholder="自定义分钟数" />
+          </div>
+
+          <div class="field hidden" id="modal-partner-field">
+            <label for="modal-partner-input">双人包机搭档尾号（可选）</label>
+            <input id="modal-partner-input" class="mono" type="text" maxlength="6" placeholder="例如 6620，留空则显示双人包机" />
+          </div>
+
+          <div class="field">
+            <label for="modal-note-input">现场备注（可选，仅管理员可见）</label>
+            <input id="modal-note-input" type="text" maxlength="20" placeholder="例如：黑衣 / 已付包机费 / FeliCa" />
           </div>
         </div>
         <div class="modal-foot">
-          <button type="button" class="btn-secondary" id="manual-cancel-btn">取消</button>
-          <button type="submit" class="btn-primary">加入队尾</button>
+          <button type="button" class="btn-secondary" id="entry-cancel-btn">取消</button>
+          <button type="submit" class="btn-primary" id="entry-submit-btn">加入队尾</button>
         </div>
       </form>
     </div>
   </div>
 
   <script>
-    /**
-     * BackendAdapter
-     * 当前使用本地内存模拟 ESP32 的 QueueManager 与 NVS 配置。
-     * 实际部署到 ESP32 (AsyncWebServer + SSE) 或云端时，只需将下方方法替换为 fetch('/api/...')。
-     */
     const K_MAX_QUEUE = 24;
     const K_TAIL_DIGITS = 6;
     const K_VISIBLE_ROWS = 7;
     const K_FULL_REFRESH_EVERY = 20;
 
+    const MODE_META = {
+      pair:        { label: '两人拼机', short: '拼机', epdPlay: '2P',   epdWait: '',     fullMachine: false },
+      solo:        { label: '一人单刷', short: '单刷 3曲', epdPlay: 'SOLO', epdWait: 'SOLO', fullMachine: true },
+      rental_solo: { label: '单人包机', short: '单人包机', epdPlay: '1P包', epdWait: '1P包', fullMachine: true },
+      rental_duo:  { label: '双人包机', short: '双人包机', epdPlay: '2P包', epdWait: '2P包', fullMachine: true }
+    };
+
     const state = {
-      role: 'admin',           // 'admin' | 'player'
-      activeTab: 'queue',      // 'queue' | 'logs' | 'settings'
-      machineCount: 1,         // config::kMachineCount
-      confirmWindowMs: 5000,   // config::kConfirmWindowMs
+      role: 'admin',
+      activeTab: 'queue',
+      machineCount: 2,          // 默认展示 2 台机，一眼看清单刷 + 拼机 + 包机同时运行
+      defaultTapMode: 'pair',   // 'pair' | 'solo'
+      soloDurationMin: 10,      // 一人单刷 3 首歌倒计时（分钟）
+      pairDurationMin: 14,      // 两人拼机 4 首歌倒计时（分钟）
+      confirmWindowMs: 5000,
       intakeClosed: false,
       refreshCount: 3,
       syncing: false,
       lastEpdMessage: null,
       lookupQuery: '',
-      pending: null,           // { id, expiresAt }
+      pending: null,
       entries: [],
       logs: []
     };
@@ -1627,8 +1512,7 @@
     let nextEntryId = 1;
 
     function nowTimeStr(offsetMin = 0) {
-      const d = new Date(Date.now() - offsetMin * 60000);
-      return d.toTimeString().slice(0, 5);
+      return new Date(Date.now() - offsetMin * 60000).toTimeString().slice(0, 5);
     }
 
     function padTail(raw) {
@@ -1636,26 +1520,53 @@
       return cleaned.padStart(K_TAIL_DIGITS, '0');
     }
 
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
+
+    function getEntryDurationSec(entry) {
+      if (entry.mode === 'solo') return state.soloDurationMin * 60;
+      if (entry.mode === 'pair') return state.pairDurationMin * 60;
+      return (entry.rentalMin || 60) * 60;
+    }
+
+    function formatClock(totalSec) {
+      const neg = totalSec < 0;
+      const abs = Math.abs(Math.floor(totalSec));
+      const h = Math.floor(abs / 3600);
+      const m = Math.floor((abs % 3600) / 60);
+      const s = abs % 60;
+      const mm = String(m).padStart(2, '0');
+      const ss = String(s).padStart(2, '0');
+      const body = h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+      return neg ? `超时 +${body}` : body;
+    }
+
     function seedInitialData() {
       const now = Date.now();
       state.entries = [
-        { id: nextEntryId++, hash: 't_518392', tail: '518392', kind: 'transit', note: '', joinedAt: now - 23 * 60000 },
-        { id: nextEntryId++, hash: 'u_94a4f1', tail: '94A4F1', kind: 'uid',     note: 'Mifare Aime', joinedAt: now - 21 * 60000 },
-        { id: nextEntryId++, hash: 't_304912', tail: '304912', kind: 'transit', note: '', joinedAt: now - 16 * 60000 },
-        { id: nextEntryId++, hash: 't_887741', tail: '887741', kind: 'transit', note: '', joinedAt: now - 12 * 60000 },
-        { id: nextEntryId++, hash: 'm_000105', tail: '000105', kind: 'manual',  note: 'FeliCa 代排', joinedAt: now - 7 * 60000 },
-        { id: nextEntryId++, hash: 't_623308', tail: '623308', kind: 'transit', note: '', joinedAt: now - 3 * 60000 }
+        // 1 号机：一人单刷（3 曲倒计时，已玩约 3 分 20 秒）
+        { id: nextEntryId++, hash: 't_518392', tail: '518392', kind: 'transit', mode: 'solo', rentalMin: 0, partnerTail: '', note: '单刷练准度', joinedAt: now - 5 * 60000, startedAt: now - 200 * 1000, extraSec: 0 },
+        // 2 号机：两人拼机（4 曲倒计时，已玩约 5 分 40 秒）
+        { id: nextEntryId++, hash: 'u_94a4f1', tail: '94A4F1', kind: 'uid',     mode: 'pair', rentalMin: 0, partnerTail: '', note: 'Mifare Aime', joinedAt: now - 8 * 60000, startedAt: now - 340 * 1000, extraSec: 0 },
+        { id: nextEntryId++, hash: 't_304912', tail: '304912', kind: 'transit', mode: 'pair', rentalMin: 0, partnerTail: '', note: '', joinedAt: now - 7 * 60000, startedAt: now - 340 * 1000, extraSec: 0 },
+        // 等待队列：双人包机 60 分钟 + 单人包机 30 分钟 + 两人拼机
+        { id: nextEntryId++, hash: 'm_008810', tail: '008810', kind: 'manual',  mode: 'rental_duo',  rentalMin: 60, partnerTail: '6620', note: '双人包机 1 小时', joinedAt: now - 6 * 60000, startedAt: null, extraSec: 0 },
+        { id: nextEntryId++, hash: 't_887741', tail: '887741', kind: 'transit', mode: 'pair', rentalMin: 0, partnerTail: '', note: '', joinedAt: now - 4 * 60000, startedAt: null, extraSec: 0 },
+        { id: nextEntryId++, hash: 't_623308', tail: '623308', kind: 'transit', mode: 'pair', rentalMin: 0, partnerTail: '', note: '', joinedAt: now - 3 * 60000, startedAt: null, extraSec: 0 },
+        { id: nextEntryId++, hash: 'm_000105', tail: '000105', kind: 'manual',  mode: 'rental_solo', rentalMin: 30, partnerTail: '', note: 'FeliCa 单人包半小时', joinedAt: now - 1 * 60000, startedAt: null, extraSec: 0 }
       ];
       state.logs = [
-        { time: nowTimeStr(3),  actor: 'nfc',   text: '#6 (3308) 刷卡入队' },
-        { time: nowTimeStr(7),  actor: 'admin', text: '管理员手动代排 0105（FeliCa 代排）' },
-        { time: nowTimeStr(12), actor: 'nfc',   text: '#4 (7741) 刷卡入队' },
-        { time: nowTimeStr(16), actor: 'nfc',   text: '#3 (4912) 刷卡入队' },
-        { time: nowTimeStr(23), actor: 'nfc',   text: '#1 (8392) 刷卡入队' }
+        { time: nowTimeStr(1), actor: 'admin', text: '预约单人包机 0105（30 分钟）' },
+        { time: nowTimeStr(3), actor: 'nfc',   text: '#6 (3308) 刷卡入队（两人拼机）' },
+        { time: nowTimeStr(6), actor: 'admin', text: '预约双人包机 8810 + 6620（60 分钟）' },
+        { time: nowTimeStr(7), actor: 'nfc',   text: 'A4F1 & 4912 配对上 2 号机（两人拼机 · 4 曲）' },
+        { time: nowTimeStr(8), actor: 'nfc',   text: '8392 上 1 号机（一人单刷 · 3 曲倒计时）' }
       ];
     }
 
-    /** 与 src/QueueManager.cpp 中 labelLength() 完全一致的动态显示位数算法 */
     function computeLabelLength(index) {
       const target = state.entries[index].tail;
       for (let len = 4; len < K_TAIL_DIGITS; len++) {
@@ -1679,6 +1590,143 @@
       return entry.tail.slice(K_TAIL_DIGITS - len);
     }
 
+    /**
+     * 核心排机调度器：
+     * - 两人拼机 (pair)：相邻两位拼机玩家共享 1 台机台；若后方紧跟单刷/包机，当前机台保持 1P 单开等待或可由管理员切换
+     * - 一人单刷 (solo)：独自占用 1 整台机台，按 3 曲倒计时
+     * - 单人/双人包机 (rental_solo / rental_duo)：独自占用 1 整台机台，按固定时长倒计时
+     * 同时基于各机台实时剩余倒计时，精确推算等待队列中每位玩家的预计等待时间。
+     */
+    function computeSchedule() {
+      const now = Date.now();
+      const machines = [];
+      const waitIndices = [];
+      const activeIndexSet = new Set();
+
+      let i = 0;
+      while (i < state.entries.length && machines.length < state.machineCount) {
+        const entry = state.entries[i];
+        if (entry.mode === 'pair') {
+          const indices = [i];
+          let blockedByFullMode = false;
+          if (i + 1 < state.entries.length) {
+            if (state.entries[i + 1].mode === 'pair') {
+              indices.push(i + 1);
+              i += 2;
+            } else {
+              blockedByFullMode = true;
+              i += 1;
+            }
+          } else {
+            i += 1;
+          }
+          const players = indices.map(idx => state.entries[idx]);
+          // 确保上机玩家有统一的开局时间
+          const earliestStart = players.reduce((acc, p) => (p.startedAt ? Math.min(acc, p.startedAt) : acc), Infinity);
+          const sessionStart = Number.isFinite(earliestStart) ? earliestStart : now;
+          players.forEach(p => { if (!p.startedAt) p.startedAt = sessionStart; });
+
+          const isWaitingPartner = players.length === 1;
+          const baseDurationSec = isWaitingPartner ? state.soloDurationMin * 60 : state.pairDurationMin * 60;
+          const extraSec = players[0].extraSec || 0;
+          const totalSec = Math.max(60, baseDurationSec + extraSec);
+          const elapsedSec = Math.max(0, (now - sessionStart) / 1000);
+          const remainingSec = totalSec - elapsedSec;
+
+          machines.push({
+            machineNo: machines.length + 1,
+            mode: 'pair',
+            isWaitingPartner,
+            blockedByFullMode,
+            indices,
+            players,
+            startedAt: sessionStart,
+            totalSec,
+            elapsedSec,
+            remainingSec
+          });
+          indices.forEach(idx => activeIndexSet.add(idx));
+        } else {
+          if (!entry.startedAt) entry.startedAt = now;
+          const totalSec = Math.max(60, getEntryDurationSec(entry) + (entry.extraSec || 0));
+          const elapsedSec = Math.max(0, (now - entry.startedAt) / 1000);
+          const remainingSec = totalSec - elapsedSec;
+
+          machines.push({
+            machineNo: machines.length + 1,
+            mode: entry.mode,
+            isWaitingPartner: false,
+            blockedByFullMode: false,
+            indices: [i],
+            players: [entry],
+            startedAt: entry.startedAt,
+            totalSec,
+            elapsedSec,
+            remainingSec
+          });
+          activeIndexSet.add(i);
+          i += 1;
+        }
+      }
+
+      while (i < state.entries.length) {
+        // 仍在等待中的玩家不提前起表
+        state.entries[i].startedAt = null;
+        waitIndices.push(i);
+        i += 1;
+      }
+
+      // 基于各机台剩余秒数，模拟推算等待队列每一位的预计等待时间
+      const machineFreeAt = [];
+      for (let m = 0; m < state.machineCount; m++) {
+        if (m < machines.length) {
+          machineFreeAt.push(Math.max(0, machines[m].remainingSec));
+        } else {
+          machineFreeAt.push(0);
+        }
+      }
+
+      const waitEtaSec = new Map();
+      let w = 0;
+      while (w < waitIndices.length) {
+        const idx = waitIndices[w];
+        const entry = state.entries[idx];
+        let earliestM = 0;
+        for (let m = 1; m < machineFreeAt.length; m++) {
+          if (machineFreeAt[m] < machineFreeAt[earliestM]) earliestM = m;
+        }
+        const startSec = machineFreeAt[earliestM];
+
+        if (entry.mode === 'pair') {
+          waitEtaSec.set(idx, startSec);
+          if (w + 1 < waitIndices.length && state.entries[waitIndices[w + 1]].mode === 'pair') {
+            waitEtaSec.set(waitIndices[w + 1], startSec);
+            machineFreeAt[earliestM] = startSec + state.pairDurationMin * 60;
+            w += 2;
+          } else {
+            machineFreeAt[earliestM] = startSec + state.soloDurationMin * 60;
+            w += 1;
+          }
+        } else {
+          waitEtaSec.set(idx, startSec);
+          machineFreeAt[earliestM] = startSec + getEntryDurationSec(entry);
+          w += 1;
+        }
+      }
+
+      // 下一位新入队玩家预计等待秒数
+      let nextJoinEtaSec = 0;
+      if (machines.length < state.machineCount) {
+        nextJoinEtaSec = 0;
+      } else {
+        // 如果最后一台运行中的机台缺一个拼机搭档且没有人在等待，新拼机玩家可立刻上机
+        const openPair = waitIndices.length === 0 && machines.some(m => m.mode === 'pair' && m.players.length === 1);
+        nextJoinEtaSec = (openPair && state.defaultTapMode === 'pair') ? 0 : Math.min(...machineFreeAt);
+      }
+
+      return { machines, waitIndices, activeIndexSet, waitEtaSec, nextJoinEtaSec };
+    }
+
     function addLog(actor, text) {
       state.logs.unshift({ time: nowTimeStr(0), actor, text });
       if (state.logs.length > 50) state.logs.pop();
@@ -1697,7 +1745,6 @@
       }, 2400);
     }
 
-    /** 模拟墨水屏 1~2 秒异步刷新与黑白闪动 */
     let syncTimer = null;
     function triggerEpdRefresh(message, forceFull = false) {
       state.lastEpdMessage = message;
@@ -1706,9 +1753,7 @@
       state.syncing = true;
 
       const epdScreen = document.getElementById('epd-screen');
-      const modeEl = document.getElementById('epd-refresh-mode');
-      modeEl.textContent = isFull ? 'FULL REFRESH' : 'PARTIAL';
-
+      document.getElementById('epd-refresh-mode').textContent = isFull ? 'FULL REFRESH' : 'PARTIAL';
       if (isFull) {
         epdScreen.classList.add('flashing');
         setTimeout(() => epdScreen.classList.remove('flashing'), 260);
@@ -1725,13 +1770,18 @@
 
     function formatElapsed(ts) {
       const mins = Math.max(0, Math.floor((Date.now() - ts) / 60000));
-      if (mins < 1) return '刚刚';
-      return `${mins} 分钟`;
+      return mins < 1 ? '刚刚' : `${mins} 分钟`;
     }
 
     function pendingEntryIndex() {
-      if (!state.pending) return -1;
-      return state.entries.findIndex(e => e.id === state.pending.id);
+      return state.pending ? state.entries.findIndex(e => e.id === state.pending.id) : -1;
+    }
+
+    function describeMode(entry) {
+      if (entry.mode === 'pair') return `两人拼机 · 4曲`;
+      if (entry.mode === 'solo') return `一人单刷 · 3曲`;
+      if (entry.mode === 'rental_solo') return `单人包机 · ${entry.rentalMin || 60}分`;
+      return `双人包机 · ${entry.rentalMin || 60}分`;
     }
 
     /* ---------------- Core Actions ---------------- */
@@ -1776,18 +1826,24 @@
         return;
       }
 
+      const mode = card.mode || state.defaultTapMode;
       state.entries.push({
         id: nextEntryId++,
         hash: card.hash,
         tail: card.tail,
         kind: card.kind,
+        mode,
+        rentalMin: 0,
+        partnerTail: '',
         note: card.note || '',
-        joinedAt: now
+        joinedAt: now,
+        startedAt: null,
+        extraSec: 0
       });
       const pos = state.entries.length;
       const label = formatLabel(pos - 1);
-      addLog('nfc', `#${pos} (${label}) 刷卡入队`);
-      showToast(`新卡 ${label} 已加入 #${pos}`);
+      addLog('nfc', `#${pos} (${label}) 刷卡入队（${MODE_META[mode].label}）`);
+      showToast(`新卡 ${label} 已加入 #${pos}（${MODE_META[mode].short}）`);
       triggerEpdRefresh(`JOINED #${pos}`);
     }
 
@@ -1805,6 +1861,40 @@
       triggerEpdRefresh(index === 0 ? 'HEAD REMOVED' : `REMOVED #${index + 1}`);
     }
 
+    function adminFinishMachine(machineNo) {
+      const sched = computeSchedule();
+      const machine = sched.machines.find(m => m.machineNo === machineNo);
+      if (!machine) return;
+      const labels = machine.indices.map(idx => formatLabel(idx)).join(' & ');
+      const idSet = new Set(machine.players.map(p => p.id));
+      state.entries = state.entries.filter(e => !idSet.has(e.id));
+      if (state.pending && idSet.has(state.pending.id)) state.pending = null;
+      addLog('admin', `${machineNo} 号机下机（${labels}）`);
+      showToast(`${machineNo} 号机已完成下机`);
+      triggerEpdRefresh(`M${machineNo} FINISHED`);
+    }
+
+    function adminExtendMachine(machineNo, addMin) {
+      const sched = computeSchedule();
+      const machine = sched.machines.find(m => m.machineNo === machineNo);
+      if (!machine) return;
+      machine.players.forEach(p => { p.extraSec = (p.extraSec || 0) + addMin * 60; });
+      addLog('admin', `${machineNo} 号机延长时间 +${addMin} 分钟`);
+      showToast(`${machineNo} 号机已加时 +${addMin} 分钟`);
+      renderAll();
+    }
+
+    function adminResetMachineTimer(machineNo) {
+      const sched = computeSchedule();
+      const machine = sched.machines.find(m => m.machineNo === machineNo);
+      if (!machine) return;
+      const now = Date.now();
+      machine.players.forEach(p => { p.startedAt = now; p.extraSec = 0; });
+      addLog('admin', `重置 ${machineNo} 号机倒计时`);
+      showToast(`${machineNo} 号机倒计时已重新开始`);
+      renderAll();
+    }
+
     function adminMoveEntry(from, to) {
       if (to < 0 || to >= state.entries.length) return;
       const label = formatLabel(from);
@@ -1815,44 +1905,14 @@
       triggerEpdRefresh(`MOVED TO #${to + 1}`);
     }
 
-    function adminRemoveHead() {
-      if (state.entries.length === 0) return;
-      adminRemoveEntry(0, state.entries[0].id);
-    }
-
     function adminClearAll() {
-      if (state.entries.length === 0) {
-        showToast('队列本来就是空的');
-        return;
-      }
+      if (!state.entries.length) { showToast('队列当前为空'); return; }
       const n = state.entries.length;
       state.entries = [];
       state.pending = null;
-      addLog('admin', `管理员清空了全部队列（共 ${n} 人）`);
+      addLog('admin', `管理员清空了全部队列（共 ${n} 条）`);
       showToast('已清空全部队列');
       triggerEpdRefresh('QUEUE CLEARED', true);
-    }
-
-    function adminAddManual(rawTail, note) {
-      if (state.entries.length >= K_MAX_QUEUE) {
-        showToast('队列已满（最多 24 人）');
-        return false;
-      }
-      const tail = padTail(rawTail);
-      state.entries.push({
-        id: nextEntryId++,
-        hash: `m_${Date.now()}_${Math.random().toString(16).slice(2, 6)}`,
-        tail,
-        kind: 'manual',
-        note: note.trim(),
-        joinedAt: Date.now()
-      });
-      const pos = state.entries.length;
-      const label = formatLabel(pos - 1);
-      addLog('admin', `管理员手动代排 #${pos} (${label})${note.trim() ? ` · ${note.trim()}` : ''}`);
-      showToast(`已手动添加 #${pos} (${label})`);
-      triggerEpdRefresh(`JOINED #${pos}`);
-      return true;
     }
 
     /* ---------------- Rendering ---------------- */
@@ -1871,21 +1931,25 @@
       }
     }
 
-    function renderMetrics() {
-      const playSlots = state.machineCount * 2;
-      const waitCount = Math.max(0, state.entries.length - playSlots);
-      const waitRounds = Math.ceil(waitCount / playSlots);
-      const estMins = waitCount === 0 ? 0 : waitRounds * 14;
+    function renderMetrics(sched) {
+      const waitMins = Math.ceil(sched.nextJoinEtaSec / 60);
+      const activeCount = sched.activeIndexSet.size;
+      const waitCount = sched.waitIndices.length;
 
       document.getElementById('metric-count').textContent = state.entries.length;
-      document.getElementById('metric-slots').textContent = `${state.machineCount} 台机 · ${playSlots} 个上机位`;
-      document.getElementById('metric-wait').textContent = estMins === 0 ? '无需等待' : `~${estMins} 分`;
+      document.getElementById('metric-slots').textContent = `${state.machineCount} 台机 · ${activeCount} 上机 / ${waitCount} 等待`;
+      document.getElementById('metric-wait').textContent = waitMins <= 0 ? '无需等待' : `~${waitMins} 分`;
+      document.getElementById('metric-wait-note').textContent =
+        waitMins <= 0 ? '当前有空闲机位' : `结合单刷 ${state.soloDurationMin}分 / 拼机 ${state.pairDurationMin}分 / 包机`;
+
       document.getElementById('metric-intake').textContent = state.intakeClosed ? '已暂停入队' : '开放刷卡';
       document.getElementById('metric-intake').style.color = state.intakeClosed ? 'var(--danger)' : 'var(--accent)';
       document.getElementById('metric-refresh').textContent = `局刷 ${state.refreshCount % K_FULL_REFRESH_EVERY} / ${K_FULL_REFRESH_EVERY}`;
       document.getElementById('tab-queue-badge').textContent = state.entries.length;
       document.getElementById('tab-logs-badge').textContent = state.logs.length;
       document.getElementById('guide-window-sec').textContent = Math.round(state.confirmWindowMs / 1000);
+      document.getElementById('guide-solo-min').textContent = state.soloDurationMin;
+      document.getElementById('guide-pair-min').textContent = state.pairDurationMin;
 
       document.getElementById('closed-banner').classList.toggle('hidden', !state.intakeClosed);
     }
@@ -1904,16 +1968,24 @@
       document.getElementById('pending-countdown').textContent = `${(leftMs / 1000).toFixed(1)}s`;
     }
 
-    function buildRowHTML(entry, index, isPlay) {
-      const label = formatLabel(index);
-      const isPending = state.pending && state.pending.id === entry.id;
-      const elapsedMin = Math.floor((Date.now() - entry.joinedAt) / 60000);
-      const isOvertime = isPlay && elapsedMin >= 20;
-      const q = state.lookupQuery.trim().toUpperCase();
-      const isHighlighted = state.role === 'player' && q.length >= 2 && entry.tail.endsWith(q);
+    function modeTagClass(mode) {
+      if (mode === 'pair') return 'tag-mode-pair';
+      if (mode === 'solo') return 'tag-mode-solo';
+      return 'tag-mode-rental';
+    }
 
-      const kindLabel = entry.kind === 'transit' ? '交通卡' : entry.kind === 'uid' ? 'UID' : '代排';
-      const machineIndex = Math.floor(index / 2) + 1;
+    function buildEntryRowHTML(entry, index, opts) {
+      const { isPlay, slotLabel, etaSec } = opts;
+      const label = formatLabel(index);
+      const displayTail = (entry.mode === 'rental_duo' && entry.partnerTail)
+        ? `${label} + ${entry.partnerTail}`
+        : label;
+      const isPending = state.pending && state.pending.id === entry.id;
+      const q = state.lookupQuery.trim().toUpperCase();
+      const isHighlighted = state.role === 'player' && q.length >= 2 &&
+        (entry.tail.endsWith(q) || (entry.partnerTail && entry.partnerTail.endsWith(q)));
+
+      const kindLabel = entry.kind === 'transit' ? '交通卡' : entry.kind === 'uid' ? 'UID' : '预约/代排';
 
       const classes = ['queue-row'];
       if (isPlay) classes.push('is-play');
@@ -1924,22 +1996,26 @@
       if (state.role === 'admin') {
         const upDisabled = index === 0 ? 'disabled' : '';
         const downDisabled = index === state.entries.length - 1 ? 'disabled' : '';
-        if (isPlay) {
-          actionsHtml = `
-            <div class="row-actions">
-              <button type="button" class="act-btn" data-act="delay" data-idx="${index}" ${downDisabled} title="过号延后一位">延后</button>
-              <button type="button" class="act-btn danger" data-act="remove" data-idx="${index}" data-id="${entry.id}">移出</button>
-            </div>
-          `;
-        } else {
-          actionsHtml = `
-            <div class="row-actions">
-              <button type="button" class="act-btn" data-act="up" data-idx="${index}" ${upDisabled} aria-label="上移">↑</button>
-              <button type="button" class="act-btn" data-act="down" data-idx="${index}" ${downDisabled} aria-label="下移">↓</button>
-              <button type="button" class="act-btn danger" data-act="remove" data-idx="${index}" data-id="${entry.id}">移出</button>
-            </div>
-          `;
-        }
+        actionsHtml = `
+          <div class="row-actions">
+            <button type="button" class="act-btn" data-act="edit-mode" data-idx="${index}" data-id="${entry.id}">改模式</button>
+            ${!isPlay ? `<button type="button" class="act-btn" data-act="up" data-idx="${index}" ${upDisabled} aria-label="上移">↑</button>` : ''}
+            ${!isPlay ? `<button type="button" class="act-btn" data-act="down" data-idx="${index}" ${downDisabled} aria-label="下移">↓</button>` : ''}
+            <button type="button" class="act-btn danger" data-act="remove" data-idx="${index}" data-id="${entry.id}">移出</button>
+          </div>
+        `;
+      }
+
+      const subParts = [];
+      if (isPlay) {
+        subParts.push(slotLabel);
+      } else {
+        const etaMin = Math.ceil((etaSec || 0) / 60);
+        subParts.push(etaMin <= 0 ? '即将上机' : `预计约 ${etaMin} 分钟后上机`);
+        subParts.push(`已等 ${formatElapsed(entry.joinedAt)}`);
+      }
+      if (entry.note && state.role === 'admin') {
+        subParts.push(escapeHtml(entry.note));
       }
 
       return `
@@ -1948,16 +2024,12 @@
             <div class="rank-num mono">#${index + 1}</div>
             <div class="card-info">
               <div class="card-main">
-                <span class="card-tail mono">${label}</span>
-                ${isPlay ? `<span class="tag tag-machine">${machineIndex}号机</span>` : ''}
+                <span class="card-tail mono">${escapeHtml(displayTail)}</span>
+                <span class="tag ${modeTagClass(entry.mode)}">${describeMode(entry)}</span>
                 <span class="tag ${entry.kind === 'manual' ? 'tag-manual' : ''}">${kindLabel}</span>
                 ${isPending ? '<span class="tag tag-pending">待确认退出</span>' : ''}
-                ${isOvertime ? '<span class="tag tag-overtime">可能忘退</span>' : ''}
               </div>
-              <div class="card-sub">
-                <span>${isPlay ? '已上机' : '已等待'} ${formatElapsed(entry.joinedAt)}</span>
-                ${entry.note && state.role === 'admin' ? `<span>· ${escapeHtml(entry.note)}</span>` : ''}
-              </div>
+              <div class="card-sub">${subParts.map(s => `<span>${s}</span>`).join('<span>·</span>')}</div>
             </div>
           </div>
           ${actionsHtml}
@@ -1965,41 +2037,111 @@
       `;
     }
 
-    function escapeHtml(str) {
-      return str.replace(/[&<>"']/g, ch => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-      }[ch]));
-    }
-
-    function renderQueueLists() {
-      const playSlots = state.machineCount * 2;
-      const playList = document.getElementById('play-list');
-      const waitList = document.getElementById('wait-list');
-
-      const playEntries = state.entries.slice(0, playSlots);
-      const waitEntries = state.entries.slice(playSlots);
+    function renderQueue(sched) {
+      const machinesEl = document.getElementById('play-machines');
+      const waitListEl = document.getElementById('wait-list');
 
       document.getElementById('play-panel-meta').textContent =
-        `${playEntries.length} / ${playSlots} 槽位`;
+        `${sched.machines.length} / ${state.machineCount} 台使用中`;
       document.getElementById('wait-panel-meta').textContent =
-        `${waitEntries.length} 人等待`;
+        `${sched.waitIndices.length} 条等待`;
 
-      playList.innerHTML = playEntries.length
-        ? playEntries.map((e, i) => buildRowHTML(e, i, true)).join('')
-        : '<li class="empty-state">当前机台空闲，刷卡即可直接上机</li>';
+      if (!sched.machines.length) {
+        machinesEl.innerHTML = '<div class="empty-state">当前所有机台空闲，刷卡或点击下方添加即可上机</div>';
+      } else {
+        machinesEl.innerHTML = sched.machines.map(m => {
+          const isOvertime = m.remainingSec <= 0;
+          const isWarn = !isOvertime && m.remainingSec <= 120;
+          const pct = Math.min(100, Math.max(0, (m.elapsedSec / m.totalSec) * 100));
+          const progressClass = isOvertime
+            ? 'overtime'
+            : (m.mode === 'solo' ? 'solo' : (m.mode === 'pair' ? '' : 'rental'));
 
-      waitList.innerHTML = waitEntries.length
-        ? waitEntries.map((e, i) => buildRowHTML(e, i + playSlots, false)).join('')
+          let modeSummary = '';
+          if (m.mode === 'pair') {
+            modeSummary = m.isWaitingPartner ? `等待拼机 · 当前按 3 曲 (${state.soloDurationMin}分)` : `两人拼机 · 4 曲 (${state.pairDurationMin}分)`;
+          } else if (m.mode === 'solo') {
+            modeSummary = `一人单刷 · 3 曲 (${state.soloDurationMin}分)`;
+          } else if (m.mode === 'rental_solo') {
+            modeSummary = `单人包机 · 固定 ${m.players[0].rentalMin || 60} 分钟`;
+          } else {
+            modeSummary = `双人包机 · 固定 ${m.players[0].rentalMin || 60} 分钟`;
+          }
+
+          const toolsHtml = state.role === 'admin' ? `
+            <div class="machine-tools">
+              <button type="button" class="mini-btn" data-mact="extend" data-mno="${m.machineNo}">+5分</button>
+              <button type="button" class="mini-btn" data-mact="reset" data-mno="${m.machineNo}">重置</button>
+              <button type="button" class="mini-btn danger" data-mact="finish" data-mno="${m.machineNo}">本机下机</button>
+            </div>
+          ` : '';
+
+          const rowsHtml = m.indices.map((idx, posInM) => {
+            const e = state.entries[idx];
+            let slotLabel = '占整台机';
+            if (m.mode === 'pair') {
+              slotLabel = m.players.length === 2 ? `${posInM + 1}P 拼机中` : '1P 等待拼机搭档';
+            } else if (m.mode === 'solo') {
+              slotLabel = '单人独享整机（3 曲）';
+            } else if (m.mode === 'rental_solo') {
+              slotLabel = '单人固定时长包机';
+            } else {
+              slotLabel = '双人固定时长包机';
+            }
+            return buildEntryRowHTML(e, idx, { isPlay: true, slotLabel });
+          }).join('');
+
+          const hintHtml = (m.isWaitingPartner && m.blockedByFullMode) ? `
+            <div class="machine-hint">
+              <span>下一位为单刷/包机，无法拼机；当前按单人 3 曲计时。</span>
+              ${state.role === 'admin' ? `<button type="button" class="mini-btn" data-act="quick-solo" data-idx="${m.indices[0]}">确认转为单刷</button>` : ''}
+            </div>
+          ` : '';
+
+          return `
+            <div class="machine-card ${isOvertime ? 'is-overtime' : ''}" data-machine-card="${m.machineNo}">
+              <div class="machine-head">
+                <div class="machine-head-left">
+                  <span class="machine-badge">${m.machineNo} 号机</span>
+                  <span class="tag ${modeTagClass(m.mode)}">${modeSummary}</span>
+                  <span class="countdown-pill mono ${isOvertime ? 'overtime' : (isWarn ? 'warn' : '')}" data-countdown-machine="${m.machineNo}">
+                    ${isOvertime ? formatClock(m.remainingSec) : `剩余 ${formatClock(m.remainingSec)}`}
+                  </span>
+                </div>
+                ${toolsHtml}
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill ${progressClass}" data-progress-machine="${m.machineNo}" style="width:${pct.toFixed(1)}%"></div>
+              </div>
+              <ul class="queue-list">${rowsHtml}</ul>
+              ${hintHtml}
+            </div>
+          `;
+        }).join('');
+      }
+
+      waitListEl.innerHTML = sched.waitIndices.length
+        ? sched.waitIndices.map(idx => buildEntryRowHTML(state.entries[idx], idx, {
+            isPlay: false,
+            etaSec: sched.waitEtaSec.get(idx)
+          })).join('')
         : '<li class="empty-state">目前无人等待，随到随打</li>';
 
       document.getElementById('btn-next-head').disabled = state.entries.length === 0;
 
+      // Player lookup feedback
       const resEl = document.getElementById('lookup-result');
       const q = state.lookupQuery.trim().toUpperCase();
       if (state.role === 'player' && q.length >= 2) {
-        const matchIdx = state.entries.findIndex(e => e.tail.endsWith(q));
+        const matchIdx = state.entries.findIndex(e => e.tail.endsWith(q) || (e.partnerTail && e.partnerTail.endsWith(q)));
         if (matchIdx >= 0) {
-          resEl.textContent = matchIdx < playSlots ? `你在 #${matchIdx + 1}（正在上机）` : `你在 #${matchIdx + 1}（前方 ${matchIdx} 人）`;
+          if (sched.activeIndexSet.has(matchIdx)) {
+            const m = sched.machines.find(mc => mc.indices.includes(matchIdx));
+            resEl.textContent = `#${matchIdx + 1} · ${m.machineNo}号机上机中`;
+          } else {
+            const etaMin = Math.ceil((sched.waitEtaSec.get(matchIdx) || 0) / 60);
+            resEl.textContent = `#${matchIdx + 1} · 约 ${etaMin} 分钟后上机`;
+          }
         } else {
           resEl.textContent = '未在队中';
         }
@@ -2010,24 +2152,19 @@
 
     function renderLogs() {
       const list = document.getElementById('log-list');
-      if (!state.logs.length) {
-        list.innerHTML = '<li class="empty-state">暂无操作记录</li>';
-        return;
-      }
-      list.innerHTML = state.logs.map(item => `
-        <li class="log-item">
-          <span class="log-time mono">${item.time}</span>
-          <div>
-            <span class="log-actor ${item.actor === 'admin' ? 'admin' : ''}">${item.actor === 'admin' ? '管理' : '刷卡'}</span>
-            <span>${escapeHtml(item.text)}</span>
-          </div>
-        </li>
-      `).join('');
+      list.innerHTML = state.logs.length
+        ? state.logs.map(item => `
+            <li class="log-item">
+              <span class="log-time mono">${item.time}</span>
+              <div>
+                <span class="log-actor ${item.actor === 'admin' ? 'admin' : ''}">${item.actor === 'admin' ? '管理' : '刷卡'}</span>
+                <span>${escapeHtml(item.text)}</span>
+              </div>
+            </li>`).join('')
+        : '<li class="empty-state">暂无操作记录</li>';
     }
 
-    /** 严格对齐 src/QueueDisplay.cpp 的 4.2 寸黑白墨水屏渲染逻辑 */
-    function renderEpdMirror() {
-      const playSlots = state.machineCount * 2;
+    function renderEpdMirror(sched) {
       const visible = Math.min(state.entries.length, K_VISIBLE_ROWS);
       const pIdx = pendingEntryIndex();
 
@@ -2036,17 +2173,35 @@
       const moreEl = document.getElementById('epd-more');
       const footerEl = document.getElementById('epd-footer');
 
+      const lastActiveIdx = sched.activeIndexSet.size ? Math.max(...sched.activeIndexSet) : -1;
+
       let html = '';
       for (let i = 0; i < visible; i++) {
+        const entry = state.entries[i];
         const label = formatLabel(i);
-        const isPlay = i < playSlots;
+        const isPlay = sched.activeIndexSet.has(i);
         const isInverted = i === pIdx;
-        const needsDivider = (i + 1 === playSlots) && (state.entries.length > playSlots) && !isInverted;
+        const needsDivider = (i === lastActiveIdx) && (state.entries.length > lastActiveIdx + 1) && !isInverted;
         const cls = ['epd-row'];
         if (isInverted) cls.push('inverted');
         if (needsDivider) cls.push('play-divider');
+
+        let rightTag = '';
+        if (isPlay) {
+          const m = sched.machines.find(mc => mc.indices.includes(i));
+          const remMin = Math.max(0, Math.ceil(m.remainingSec / 60));
+          if (entry.mode === 'solo') rightTag = `SOLO ${remMin}m`;
+          else if (entry.mode === 'rental_solo') rightTag = `1P ${remMin}m`;
+          else if (entry.mode === 'rental_duo') rightTag = `2P ${remMin}m`;
+          else rightTag = `PLAY ${remMin}m`;
+        } else {
+          if (entry.mode === 'solo') rightTag = 'SOLO';
+          else if (entry.mode === 'rental_solo') rightTag = `1P ${entry.rentalMin || 60}m`;
+          else if (entry.mode === 'rental_duo') rightTag = `2P ${entry.rentalMin || 60}m`;
+        }
+
         const numStr = String(i + 1).padStart(2, ' ');
-        html += `<div class="${cls.join(' ')}"><span>${numStr}&nbsp;&nbsp;${label}</span><span>${isPlay ? 'PLAY' : ''}</span></div>`;
+        html += `<div class="${cls.join(' ')}"><span>${numStr}&nbsp;&nbsp;${label}</span><span>${rightTag}</span></div>`;
       }
       rowsEl.innerHTML = html;
 
@@ -2086,25 +2241,190 @@
     }
 
     function renderAll() {
+      const sched = computeSchedule();
       renderSyncStatus();
-      renderMetrics();
+      renderMetrics(sched);
       renderPendingBanner();
       renderRoleAndTabs();
-      renderQueueLists();
+      renderQueue(sched);
       renderLogs();
-      renderEpdMirror();
+      renderEpdMirror(sched);
     }
+
+    /** 每秒轻量更新倒计时和进度条，避免整页重绘导致按钮失焦 */
+    function tickCountdowns() {
+      const sched = computeSchedule();
+      sched.machines.forEach(m => {
+        const pill = document.querySelector(`[data-countdown-machine="${m.machineNo}"]`);
+        const bar = document.querySelector(`[data-progress-machine="${m.machineNo}"]`);
+        const card = document.querySelector(`[data-machine-card="${m.machineNo}"]`);
+        if (!pill || !bar || !card) return;
+        const isOvertime = m.remainingSec <= 0;
+        const isWarn = !isOvertime && m.remainingSec <= 120;
+        const pct = Math.min(100, Math.max(0, (m.elapsedSec / m.totalSec) * 100));
+
+        pill.textContent = isOvertime ? formatClock(m.remainingSec) : `剩余 ${formatClock(m.remainingSec)}`;
+        pill.classList.toggle('overtime', isOvertime);
+        pill.classList.toggle('warn', isWarn);
+        bar.style.width = `${pct.toFixed(1)}%`;
+        bar.classList.toggle('overtime', isOvertime);
+        card.classList.toggle('is-overtime', isOvertime);
+      });
+      renderMetrics(sched);
+      renderEpdMirror(sched);
+    }
+
+    /* ---------------- Entry Add / Edit Mode Modal ---------------- */
+
+    const entryModal = document.getElementById('entry-modal');
+    const modalTitleEl = document.getElementById('entry-modal-title');
+    const modalTailField = document.getElementById('modal-tail-field');
+    const modalTailInput = document.getElementById('modal-tail-input');
+    const modalRentalField = document.getElementById('modal-rental-field');
+    const modalDurationInput = document.getElementById('modal-duration-input');
+    const modalPartnerField = document.getElementById('modal-partner-field');
+    const modalPartnerInput = document.getElementById('modal-partner-input');
+    const modalNoteInput = document.getElementById('modal-note-input');
+    const modalSubmitBtn = document.getElementById('entry-submit-btn');
+
+    let modalEditingId = null; // null => add new; number => edit existing entry
+    let modalSelectedMode = 'pair';
+
+    function updateModalModeUI() {
+      document.querySelectorAll('#modal-mode-grid .mode-card').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.pickMode === modalSelectedMode);
+      });
+      const isRental = modalSelectedMode === 'rental_solo' || modalSelectedMode === 'rental_duo';
+      modalRentalField.classList.toggle('hidden', !isRental);
+      modalPartnerField.classList.toggle('hidden', modalSelectedMode !== 'rental_duo');
+    }
+
+    function syncDurationPresetButtons(mins) {
+      document.querySelectorAll('#modal-duration-presets .preset-btn').forEach(b => {
+        b.classList.toggle('active', Number(b.dataset.mins) === Number(mins));
+      });
+    }
+
+    function openAddModal() {
+      modalEditingId = null;
+      modalSelectedMode = state.defaultTapMode;
+      modalTitleEl.textContent = '添加玩家 / 预约包机';
+      modalSubmitBtn.textContent = '加入队尾';
+      modalTailField.classList.remove('hidden');
+      modalTailInput.required = true;
+      modalTailInput.value = '';
+      modalDurationInput.value = '60';
+      syncDurationPresetButtons(60);
+      modalPartnerInput.value = '';
+      modalNoteInput.value = '';
+      updateModalModeUI();
+      entryModal.classList.add('open');
+      setTimeout(() => modalTailInput.focus(), 50);
+    }
+
+    function openEditModeModal(index, expectedId) {
+      const entry = state.entries[index];
+      if (!entry || entry.id !== expectedId) return;
+      modalEditingId = entry.id;
+      modalSelectedMode = entry.mode;
+      modalTitleEl.textContent = `调整 #${index + 1} (${formatLabel(index)}) 排机模式`;
+      modalSubmitBtn.textContent = '保存修改';
+      modalTailField.classList.add('hidden');
+      modalTailInput.required = false;
+      const mins = entry.rentalMin || 60;
+      modalDurationInput.value = String(mins);
+      syncDurationPresetButtons(mins);
+      modalPartnerInput.value = entry.partnerTail || '';
+      modalNoteInput.value = entry.note || '';
+      updateModalModeUI();
+      entryModal.classList.add('open');
+    }
+
+    function closeEntryModal() {
+      entryModal.classList.remove('open');
+    }
+
+    document.getElementById('modal-mode-grid').addEventListener('click', e => {
+      const card = e.target.closest('[data-pick-mode]');
+      if (!card) return;
+      modalSelectedMode = card.dataset.pickMode;
+      updateModalModeUI();
+    });
+
+    document.getElementById('modal-duration-presets').addEventListener('click', e => {
+      const btn = e.target.closest('[data-mins]');
+      if (!btn) return;
+      modalDurationInput.value = btn.dataset.mins;
+      syncDurationPresetButtons(btn.dataset.mins);
+    });
+
+    modalDurationInput.addEventListener('input', () => {
+      syncDurationPresetButtons(modalDurationInput.value);
+    });
+
+    document.getElementById('btn-manual-open').addEventListener('click', openAddModal);
+    document.getElementById('entry-modal-close').addEventListener('click', closeEntryModal);
+    document.getElementById('entry-cancel-btn').addEventListener('click', closeEntryModal);
+    entryModal.addEventListener('click', e => { if (e.target === entryModal) closeEntryModal(); });
+
+    document.getElementById('entry-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const isRental = modalSelectedMode === 'rental_solo' || modalSelectedMode === 'rental_duo';
+      const rentalMin = isRental ? Math.max(5, Math.min(360, Number(modalDurationInput.value) || 60)) : 0;
+      const partnerTail = modalSelectedMode === 'rental_duo'
+        ? modalPartnerInput.value.trim().toUpperCase().replace(/[^0-9A-Z]/g, '').slice(-6)
+        : '';
+      const note = modalNoteInput.value.trim();
+
+      if (modalEditingId !== null) {
+        const idx = state.entries.findIndex(item => item.id === modalEditingId);
+        if (idx < 0) { closeEntryModal(); return; }
+        const entry = state.entries[idx];
+        entry.mode = modalSelectedMode;
+        entry.rentalMin = rentalMin;
+        entry.partnerTail = partnerTail;
+        entry.note = note;
+        entry.extraSec = 0;
+        addLog('admin', `调整 #${idx + 1} (${formatLabel(idx)}) 为「${describeMode(entry)}」`);
+        showToast(`已更新为 ${describeMode(entry)}`);
+        triggerEpdRefresh(null);
+        closeEntryModal();
+        return;
+      }
+
+      if (state.entries.length >= K_MAX_QUEUE) {
+        showToast('队列已满（最多 24 人）');
+        return;
+      }
+      const rawTail = modalTailInput.value.trim();
+      if (!rawTail) return;
+      const tail = padTail(rawTail);
+      const entry = {
+        id: nextEntryId++,
+        hash: `m_${Date.now()}_${Math.random().toString(16).slice(2, 6)}`,
+        tail,
+        kind: 'manual',
+        mode: modalSelectedMode,
+        rentalMin,
+        partnerTail,
+        note,
+        joinedAt: Date.now(),
+        startedAt: null,
+        extraSec: 0
+      };
+      state.entries.push(entry);
+      const pos = state.entries.length;
+      const label = formatLabel(pos - 1);
+      addLog('admin', `添加 #${pos} (${label}) · ${describeMode(entry)}${note ? ` · ${note}` : ''}`);
+      showToast(`已添加 #${pos} (${label}) · ${describeMode(entry)}`);
+      triggerEpdRefresh(`JOINED #${pos}`);
+      closeEntryModal();
+    });
 
     /* ---------------- Event Bindings ---------------- */
 
-    document.getElementById('role-admin-btn').addEventListener('click', () => {
-      state.role = 'admin';
-      renderAll();
-    });
-    document.getElementById('role-player-btn').addEventListener('click', () => {
-      state.role = 'player';
-      renderAll();
-    });
+    document.getElementById('role-admin-btn').addEventListener('click', () => { state.role = 'admin'; renderAll(); });
+    document.getElementById('role-player-btn').addEventListener('click', () => { state.role = 'player'; renderAll(); });
 
     document.getElementById('theme-toggle-btn').addEventListener('click', () => {
       const html = document.documentElement;
@@ -2122,20 +2442,39 @@
 
     document.getElementById('lookup-input').addEventListener('input', e => {
       state.lookupQuery = e.target.value;
-      renderQueueLists();
+      renderQueue(computeSchedule());
     });
 
     document.getElementById('view-queue').addEventListener('click', e => {
+      const mBtn = e.target.closest('[data-mact]');
+      if (mBtn) {
+        const mno = Number(mBtn.dataset.mno);
+        if (mBtn.dataset.mact === 'finish') adminFinishMachine(mno);
+        else if (mBtn.dataset.mact === 'extend') adminExtendMachine(mno, 5);
+        else if (mBtn.dataset.mact === 'reset') adminResetMachineTimer(mno);
+        return;
+      }
       const btn = e.target.closest('[data-act]');
       if (!btn) return;
       const act = btn.dataset.act;
       const idx = Number(btn.dataset.idx);
       if (act === 'remove') adminRemoveEntry(idx, Number(btn.dataset.id));
+      else if (act === 'edit-mode') openEditModeModal(idx, Number(btn.dataset.id));
       else if (act === 'up') adminMoveEntry(idx, idx - 1);
-      else if (act === 'down' || act === 'delay') adminMoveEntry(idx, idx + 1);
+      else if (act === 'down') adminMoveEntry(idx, idx + 1);
+      else if (act === 'quick-solo') {
+        const entry = state.entries[idx];
+        if (!entry) return;
+        entry.mode = 'solo';
+        addLog('admin', `#${idx + 1} (${formatLabel(idx)}) 转为一人单刷（3 曲）`);
+        showToast(`已转为一人单刷（${state.soloDurationMin} 分钟）`);
+        triggerEpdRefresh(null);
+      }
     });
 
-    document.getElementById('btn-next-head').addEventListener('click', adminRemoveHead);
+    document.getElementById('btn-next-head').addEventListener('click', () => {
+      if (state.entries.length) adminRemoveEntry(0, state.entries[0].id);
+    });
     document.getElementById('btn-full-refresh').addEventListener('click', () => {
       showToast('已触发墨水屏整屏刷新');
       triggerEpdRefresh(null, true);
@@ -2145,58 +2484,49 @@
       triggerEpdRefresh(null, true);
     });
 
-    const manualModal = document.getElementById('manual-modal');
-    const manualTailInput = document.getElementById('manual-tail-input');
-    const manualNoteInput = document.getElementById('manual-note-input');
-
-    function openManualModal() {
-      manualTailInput.value = '';
-      manualNoteInput.value = '';
-      manualModal.classList.add('open');
-      setTimeout(() => manualTailInput.focus(), 50);
-    }
-    function closeManualModal() {
-      manualModal.classList.remove('open');
+    // Settings groups
+    function bindSegmented(groupId, attr, onSelect) {
+      document.getElementById(groupId).addEventListener('click', e => {
+        const btn = e.target.closest(`[data-${attr}]`);
+        if (!btn) return;
+        document.querySelectorAll(`#${groupId} button`).forEach(b => b.classList.toggle('active', b === btn));
+        onSelect(btn.dataset[attr]);
+      });
     }
 
-    document.getElementById('btn-manual-open').addEventListener('click', openManualModal);
-    document.getElementById('manual-modal-close').addEventListener('click', closeManualModal);
-    document.getElementById('manual-cancel-btn').addEventListener('click', closeManualModal);
-    manualModal.addEventListener('click', e => {
-      if (e.target === manualModal) closeManualModal();
-    });
-
-    document.getElementById('manual-form').addEventListener('submit', e => {
-      e.preventDefault();
-      const raw = manualTailInput.value.trim();
-      if (!raw) return;
-      if (adminAddManual(raw, manualNoteInput.value)) {
-        closeManualModal();
-      }
-    });
-
-    document.getElementById('machine-count-group').addEventListener('click', e => {
-      const btn = e.target.closest('[data-machines]');
-      if (!btn) return;
-      state.machineCount = Number(btn.dataset.machines);
-      document.querySelectorAll('#machine-count-group button').forEach(b =>
-        b.classList.toggle('active', b === btn)
-      );
-      addLog('admin', `机台数量调整为 ${state.machineCount} 台（${state.machineCount * 2} 个 PLAY 位）`);
+    bindSegmented('machine-count-group', 'machines', val => {
+      state.machineCount = Number(val);
+      addLog('admin', `机台数量调整为 ${state.machineCount} 台`);
       showToast(`已切换为 ${state.machineCount} 台机`);
       triggerEpdRefresh(null);
     });
 
-    document.getElementById('confirm-window-group').addEventListener('click', e => {
-      const btn = e.target.closest('[data-ms]');
-      if (!btn) return;
-      state.confirmWindowMs = Number(btn.dataset.ms);
-      document.querySelectorAll('#confirm-window-group button').forEach(b =>
-        b.classList.toggle('active', b === btn)
-      );
+    bindSegmented('default-mode-group', 'mode', val => {
+      state.defaultTapMode = val;
+      addLog('admin', `新刷卡默认模式设为「${MODE_META[val].label}」`);
+      showToast(`默认刷卡模式：${MODE_META[val].label}`);
+      renderAll();
+    });
+
+    bindSegmented('solo-min-group', 'min', val => {
+      state.soloDurationMin = Number(val);
+      addLog('admin', `一人单刷（3 曲）倒计时调整为 ${state.soloDurationMin} 分钟`);
+      showToast(`单刷时长已设为 ${state.soloDurationMin} 分钟`);
+      renderAll();
+    });
+
+    bindSegmented('pair-min-group', 'min', val => {
+      state.pairDurationMin = Number(val);
+      addLog('admin', `两人拼机（4 曲）倒计时调整为 ${state.pairDurationMin} 分钟`);
+      showToast(`拼机时长已设为 ${state.pairDurationMin} 分钟`);
+      renderAll();
+    });
+
+    bindSegmented('confirm-window-group', 'ms', val => {
+      state.confirmWindowMs = Number(val);
       addLog('admin', `退队确认窗口调整为 ${state.confirmWindowMs / 1000} 秒`);
       showToast(`确认窗口已设为 ${state.confirmWindowMs / 1000} 秒`);
-      renderMetrics();
+      renderAll();
     });
 
     document.getElementById('toggle-closed').addEventListener('click', e => {
@@ -2207,11 +2537,11 @@
       triggerEpdRefresh(state.intakeClosed ? 'QUEUE CLOSED' : null);
     });
 
+    // Press-and-hold 2s clear all
     const holdBtn = document.getElementById('btn-hold-clear');
     const holdProgress = document.getElementById('hold-clear-progress');
     const holdLabel = document.getElementById('hold-clear-label');
     let holdRaf = null;
-    let holdStart = 0;
     const HOLD_DURATION = 2000;
 
     function cancelHold() {
@@ -2221,49 +2551,41 @@
       holdLabel.textContent = '按住 2 秒清空全部队列';
     }
 
-    function startHold(e) {
+    holdBtn.addEventListener('pointerdown', e => {
       e.preventDefault();
-      if (state.entries.length === 0) {
-        showToast('队列当前为空');
-        return;
-      }
-      holdStart = performance.now();
+      if (!state.entries.length) { showToast('队列当前为空'); return; }
+      const start = performance.now();
       const tick = now => {
-        const pct = Math.min(1, (now - holdStart) / HOLD_DURATION);
+        const pct = Math.min(1, (now - start) / HOLD_DURATION);
         holdProgress.style.width = `${pct * 100}%`;
         holdLabel.textContent = `继续按住… ${((1 - pct) * 2).toFixed(1)}s`;
-        if (pct >= 1) {
-          cancelHold();
-          adminClearAll();
-        } else {
-          holdRaf = requestAnimationFrame(tick);
-        }
+        if (pct >= 1) { cancelHold(); adminClearAll(); }
+        else holdRaf = requestAnimationFrame(tick);
       };
       holdRaf = requestAnimationFrame(tick);
-    }
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => holdBtn.addEventListener(ev, cancelHold));
 
-    holdBtn.addEventListener('pointerdown', startHold);
-    holdBtn.addEventListener('pointerup', cancelHold);
-    holdBtn.addEventListener('pointerleave', cancelHold);
-    holdBtn.addEventListener('pointercancel', cancelHold);
-
-    document.getElementById('sim-tap-new').addEventListener('click', () => {
+    // Simulators
+    document.getElementById('sim-tap-pair').addEventListener('click', () => {
       const rand6 = String(Math.floor(100000 + Math.random() * 900000));
-      handleCardTap({ hash: `t_${rand6}`, tail: rand6, kind: 'transit' });
+      handleCardTap({ hash: `t_${rand6}`, tail: rand6, kind: 'transit', mode: 'pair' });
+    });
+
+    document.getElementById('sim-tap-solo').addEventListener('click', () => {
+      const rand6 = String(Math.floor(100000 + Math.random() * 900000));
+      handleCardTap({ hash: `t_${rand6}`, tail: rand6, kind: 'transit', mode: 'solo' });
     });
 
     document.getElementById('sim-tap-collide').addEventListener('click', () => {
       const base = state.entries.length ? state.entries[0].tail : '518392';
       const altPrefix = String((Number(base.slice(0, 2)) + 17) % 90 + 10);
       const tail = altPrefix + base.slice(2);
-      handleCardTap({ hash: `t_${tail}_${Date.now()}`, tail, kind: 'transit' });
+      handleCardTap({ hash: `t_${tail}_${Date.now()}`, tail, kind: 'transit', mode: state.defaultTapMode });
     });
 
     document.getElementById('sim-tap-head').addEventListener('click', () => {
-      if (!state.entries.length) {
-        showToast('队列为空，先刷一张新卡吧');
-        return;
-      }
+      if (!state.entries.length) { showToast('队列为空，先刷一张新卡吧'); return; }
       const head = state.entries[0];
       handleCardTap({ hash: head.hash, tail: head.tail, kind: head.kind });
     });
@@ -2274,6 +2596,7 @@
       triggerEpdRefresh('UNSUPPORTED CARD');
     });
 
+    // Timers: 100ms for confirm-leave banner, 1000ms for live machine countdowns
     setInterval(() => {
       if (state.pending) {
         if (Date.now() > state.pending.expiresAt) {
@@ -2285,6 +2608,8 @@
         }
       }
     }, 100);
+
+    setInterval(tickCountdowns, 1000);
 
     seedInitialData();
     renderAll();
