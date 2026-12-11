@@ -27,12 +27,13 @@
 ### 2. 网页管理控制台原型（`web/index.html`，本地交互模拟）
 > 当前为前端原型与交互验证版本，后续将通过 HTTP / WebSocket 与 ESP32 固件及云端服务对接。
 
-- **双视角切换**：支持**管理员工作台**与**玩家只读看板**（含尾号快速高亮与预计等待查询），支持日间晴空与夜场深色模式。
+- **双视角切换**：支持**管理员工作台**与**玩家看板**（含尾号快速高亮、预计等待查询和预选歌），支持日间晴空与夜场深色模式。
 - **多模式排机与实时倒计时**：
   - **两人拼机（4 曲）**：相邻两位拼机玩家自动配对共用 1 台机台，默认 14 分钟倒计时。
   - **一人单刷（3 曲）**：独自占用整台机台，默认 10 分钟 3 曲倒计时。
   - **单人 / 双人固定时长包机**：支持立即排队或**预约未来时段**（带日期时间控件与机台冲突检测），按预约时长倒计时。
   - 队列中每位玩家的预计等待时间会结合前方各机台实时剩余倒计时动态推算。
+- **队列预选歌**：从队列条目打开，单刷选 3 首，已配对的两人按 1P、2P、1P、2P 轮流选 4 首。歌单跟随同一组玩家上机，换搭档或退出时清除，选歌数据仅保存在当前页面内。
 - **4.2" 墨水屏实时镜像**：实时复刻 `QueueDisplay` 黑白排版，内置现场刷卡模拟器方便脱离硬件测试。
 - **微信通知推送预留接口（`WeChatNotifier`）**：预留标准 JSON Webhook 接口（默认相对路径 `./api/notify/wechat`，兼容子路径挂载），支持模拟报文预览与真实发包切换，可对接 Cloudflare Pages Functions / 企业微信群机器人 / 第三方微信推送网关。
 
@@ -116,6 +117,7 @@ bash test/run.sh
 
 ### 3. 网页原型预览与 Cloudflare Pages 部署
 - **本地预览**：直接用浏览器打开 `web/index.html` 即可体验全部交互。
+- **更新曲库**：初始数据来自 [maimaiDX-CN-songs-database 的 maidata.json](https://github.com/misumiaoi/maimaiDX-CN-songs-database/blob/f4b416f951ad327faee7d8eca9fdb661807078a2/maidata.json)。拉取新的数据后运行 `python3 tools/update-song-catalog.py /path/to/maidata.json`，将歌名、曲师和分类更新到单文件页面，可离线搜索。
 - **Cloudflare Pages 线上部署**：
   1. 在 Cloudflare Dashboard 选择 **Workers & Pages → Pages → Connect to Git** 关联本仓库。
   2. **Framework preset** 选 `None`，**Build command** 留空，**Build output directory** 填 `web`。
