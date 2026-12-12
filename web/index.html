@@ -1876,17 +1876,41 @@
           const raw = localStorage.getItem(this.storageKey);
           if (!raw) return;
           const saved = JSON.parse(raw);
-          Object.assign(state.wechat, saved, {
-            events: Object.assign({}, state.wechat.events, saved.events || {})
-          });
-        } catch (_) {}
+          if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new Error();
+          const config = state.wechat;
+          for (const key of ['enabled', 'liveMode', 'endpoint', 'token']) {
+            if (key in saved && typeof saved[key] !== typeof config[key]) throw new Error();
+          }
+          if ('provider' in saved && !['custom_relay', 'wecom_bot', 'serverchan'].includes(saved.provider)) {
+            throw new Error();
+          }
+          const events = { ...config.events };
+          if ('events' in saved) {
+            if (!saved.events || typeof saved.events !== 'object' || Array.isArray(saved.events)) throw new Error();
+            for (const key of Object.keys(events)) {
+              if (!(key in saved.events)) continue;
+              if (typeof saved.events[key] !== 'boolean') throw new Error();
+              events[key] = saved.events[key];
+            }
+          }
+          for (const key of ['enabled', 'liveMode', 'endpoint', 'token', 'provider']) {
+            if (key in saved) config[key] = saved[key];
+          }
+          config.events = events;
+        } catch {
+          showToast('无法读取微信设置，已使用默认模拟模式');
+        }
       },
 
       saveConfig() {
         try {
           const { lastPayload, ...persist } = state.wechat;
           localStorage.setItem(this.storageKey, JSON.stringify(persist));
-        } catch (_) {}
+          this.storageWarning = false;
+        } catch {
+          if (!this.storageWarning) showToast('微信设置未能保存，仅本次打开有效');
+          this.storageWarning = true;
+        }
       },
 
       buildPayload(event, data = {}) {
@@ -1944,24 +1968,49 @@
           return { ok: false, error: 'missing_endpoint' };
         }
 
+        const provider = state.wechat.provider;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 10000);
         try {
           const headers = { 'Content-Type': 'application/json' };
           if (state.wechat.token) headers['X-Notify-Token'] = state.wechat.token;
           const res = await fetch(endpoint, {
             method: 'POST',
             headers,
+            signal: controller.signal,
             body: JSON.stringify(payload)
           });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          addLog('wechat', `[已发送] ${data.message || event} → ${endpoint}`);
+          const type = res.headers.get('content-type') || '';
+          const body = (await res.text()).trim();
+          if (type.includes('text/html') || body.startsWith('<')) throw new Error('接口返回了网页');
+          let result;
+          if (type.includes('json') || body.startsWith('{')) {
+            try {
+              result = JSON.parse(body);
+            } catch {
+              throw new Error('接口返回了无效的 JSON');
+            }
+          }
+          if (provider === 'wecom_bot' && result?.errcode !== 0) throw new Error('企业微信未确认发送');
+          if (provider === 'serverchan' && ![0, 200].includes(result?.code)) throw new Error('推送网关未确认发送');
+          if (result?.ok === false || result?.success === false ||
+              (result?.errcode != null && result.errcode !== 0) ||
+              (result?.code != null && ![0, 200].includes(result.code))) {
+            throw new Error('推送接口拒绝了请求');
+          }
+          addLog('wechat', `[接口已接收] ${data.message || event}`);
           showToast('微信通知已发送到接口', 'wechat');
           renderLogs();
           return { ok: true, status: res.status };
         } catch (err) {
-          addLog('wechat', `[发送失败] ${err.message}（接口尚未部署或跨域拦截）`);
-          showToast(`推送失败：${err.message}`);
+          const reason = controller.signal.aborted ? '请求超时，发送结果未知' : err.message;
+          addLog('wechat', `[推送未确认] ${reason}`);
+          showToast(`推送未确认：${reason}`);
           renderLogs();
-          return { ok: false, error: err.message };
+          return { ok: false, error: reason };
+        } finally {
+          clearTimeout(timeout);
         }
       }
     };
@@ -2032,13 +2081,22 @@
 
     function countOverlappingBookings(startTs, durationMin, excludeId = null) {
       const endTs = startTs + durationMin * 60000;
-      let overlap = 0;
+      // 同一时间占用的机台数取峰值，交接时刻先释放再计入下一场。
+      const changes = [];
       for (const b of state.reservations) {
-        if (excludeId !== null && b.id === excludeId) continue;
-        const bEnd = b.scheduledAt + b.rentalMin * 60000;
-        if (startTs < bEnd && endTs > b.scheduledAt) overlap++;
+        if (b.id === excludeId) continue;
+        const start = Math.max(startTs, b.scheduledAt);
+        const end = Math.min(endTs, b.scheduledAt + b.rentalMin * 60000);
+        if (start < end) changes.push([start, 1], [end, -1]);
       }
-      return overlap;
+      changes.sort(([a, x], [b, y]) => a - b || x - y);
+      let active = 0;
+      let peak = 0;
+      for (const [, delta] of changes) {
+        active += delta;
+        peak = Math.max(peak, active);
+      }
+      return peak;
     }
 
     function seedInitialData() {
@@ -2473,26 +2531,32 @@
       renderAll();
     }
 
-    function adminRemindReservation(bookingId) {
+    async function adminRemindReservation(bookingId) {
       const b = state.reservations.find(item => item.id === bookingId);
-      if (!b) return;
-      b.reminded = true;
+      if (!b || b.sending) return;
+      b.sending = true;
+      renderReservations();
       const tailDisplay = b.partnerTail ? `${b.tail.slice(-4)} + ${b.partnerTail}` : b.tail.slice(-4);
       const range = formatTimeRange(b.scheduledAt, b.rentalMin);
-      WeChatNotifier.send('rental_remind', {
-        wechatTarget: b.wechatTarget,
-        message: `包机提醒：${tailDisplay} 预约的「${describeMode(b)}」将于 ${range} 开始（${formatUntilStart(b.scheduledAt)}），请提前到场。`,
-        shortToast: `已向 ${b.wechatTarget || tailDisplay} 推送包机提醒`,
-        meta: {
-          bookingId: b.id,
-          tail: b.tail.slice(-4),
-          partnerTail: b.partnerTail || null,
-          mode: b.mode,
-          scheduledAt: new Date(b.scheduledAt).toISOString(),
-          durationMin: b.rentalMin
-        }
-      }, { force: true });
-      renderReservations();
+      try {
+        const result = await WeChatNotifier.send('rental_remind', {
+          wechatTarget: b.wechatTarget,
+          message: `包机提醒：${tailDisplay} 预约的「${describeMode(b)}」将于 ${range} 开始（${formatUntilStart(b.scheduledAt)}），请提前到场。`,
+          shortToast: `已向 ${b.wechatTarget || tailDisplay} 推送包机提醒`,
+          meta: {
+            bookingId: b.id,
+            tail: b.tail.slice(-4),
+            partnerTail: b.partnerTail || null,
+            mode: b.mode,
+            scheduledAt: new Date(b.scheduledAt).toISOString(),
+            durationMin: b.rentalMin
+          }
+        }, { force: true });
+        if (result.ok && !result.simulated) b.reminded = true;
+      } finally {
+        b.sending = false;
+        renderReservations();
+      }
     }
 
     /* ---------------- Rendering ---------------- */
@@ -2731,7 +2795,7 @@
         const actionsHtml = state.role === 'admin' ? `
           <div class="row-actions">
             <button type="button" class="act-btn promote" data-bact="promote" data-bid="${b.id}">核销上机</button>
-            <button type="button" class="act-btn wechat" data-bact="remind" data-bid="${b.id}">微信提醒</button>
+            <button type="button" class="act-btn wechat" data-bact="remind" data-bid="${b.id}" ${b.sending ? 'disabled' : ''}>${b.sending ? '发送中…' : '微信提醒'}</button>
             <button type="button" class="act-btn" data-bact="edit" data-bid="${b.id}">编辑</button>
             <button type="button" class="act-btn danger" data-bact="cancel" data-bid="${b.id}">取消</button>
           </div>
@@ -2752,7 +2816,7 @@
                 <div class="card-main">
                   <span class="card-tail mono">${escapeHtml(displayTail)}</span>
                   <span class="tag tag-mode-rental">${describeMode(b)}</span>
-                  ${b.reminded ? '<span class="tag tag-wechat">已微信提醒</span>' : ''}
+                  ${b.reminded ? '<span class="tag tag-wechat">提醒已提交</span>' : ''}
                   ${isOverbooked ? `<span class="tag tag-conflict">时段超出 ${state.machineCount} 台上限</span>` : ''}
                 </div>
                 <div class="card-sub">${subParts.map(s => `<span>${s}</span>`).join('<span>·</span>')}</div>
@@ -3157,6 +3221,10 @@
         if (!b) { closeEntryModal(); return; }
         const tail = padTail(modalTailInput.value.trim() || b.tail);
         if (!isFuture) {
+          if (state.entries.length >= K_MAX_QUEUE) {
+            showToast('现场队列已满，预约已保留');
+            return;
+          }
           // 改为立即入队：从预约移到现场队列
           state.reservations = state.reservations.filter(item => item.id !== b.id);
           state.entries.push({
@@ -3170,13 +3238,12 @@
         } else {
           const ts = new Date(modalDatetimeInput.value).getTime();
           if (Number.isNaN(ts)) { showToast('请选择有效的预约时间'); return; }
-          b.tail = tail;
-          b.mode = modalSelectedMode;
-          b.rentalMin = rentalMin;
-          b.partnerTail = partnerTail;
-          b.scheduledAt = ts;
-          b.wechatTarget = wechatTarget;
-          b.note = note;
+          // 旧请求返回时只修改旧对象，避免标记已经改期的预约。
+          const index = state.reservations.indexOf(b);
+          state.reservations[index] = {
+            ...b, tail, mode: modalSelectedMode, rentalMin, partnerTail,
+            scheduledAt: ts, wechatTarget, note, reminded: false, sending: false
+          };
           addLog('admin', `修改未来包机预约：${tail.slice(-4)} → ${formatTimeRange(ts, rentalMin)}`);
           showToast('已更新包机预约');
           renderAll();
