@@ -3261,6 +3261,7 @@
           const ts = new Date(modalDatetimeInput.value).getTime();
           if (Number.isNaN(ts)) { showToast('请选择有效的预约时间'); return; }
           state.entries.splice(idx, 1);
+          if (state.pending?.id === entry.id) state.pending = null;
           const booking = {
             id: nextBookingId++, tail: entry.tail, mode: modalSelectedMode,
             rentalMin, partnerTail, scheduledAt: ts, wechatTarget, note, reminded: false
