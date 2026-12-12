@@ -18,12 +18,10 @@ constexpr size_t kCmdMax = 32;
 }  // namespace
 
 bool CardReader::begin() {
-  Wire.begin(config::kPinNfcSda, config::kPinNfcScl);
+  if (!Wire.begin(config::kPinNfcSda, config::kPinNfcScl)) return false;
   g_nfc.begin();
   if (g_nfc.getFirmwareVersion() == 0) return false;
-  g_nfc.setPassiveActivationRetries(0x02);
-  g_nfc.SAMConfig();
-  return true;
+  return g_nfc.setPassiveActivationRetries(0x02) && g_nfc.SAMConfig();
 }
 
 bool CardReader::detect(uint8_t uid[kMaxUidBytes], uint8_t* uidLen) {

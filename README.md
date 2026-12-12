@@ -24,6 +24,8 @@
 - **低功耗与防残影**：
   - 默认关闭无线并将 CPU 降频至 80 MHz；墨水屏日常使用局部刷新，每 20 次自动整屏刷新清除残影。
 
+启动时若显示 `NVS OPEN ERROR`、`NVS SALT ERROR` 或 `QUEUE LOAD ERROR`，设备会暂停接卡，保留原有数据。先检查闪存和固件版本，尤其是从拼机固件切回旧队列格式的情况。运行时出现 `STORAGE ERROR` 表示本次操作未确认，屏幕恢复上一次队列，请核对后再操作。
+
 ### 2. 网页管理控制台原型（`web/index.html`，本地交互模拟）
 > 当前为前端原型与交互验证版本，后续将通过 HTTP / WebSocket 与 ESP32 固件及云端服务对接。
 
@@ -80,7 +82,7 @@
 │   ├── CardId.{h,cpp}        # 加盐 64 位 FNV-1a 散列与尾号提取（无硬件依赖）
 │   ├── TapGate.h             # 贴卡防连刷与边缘抖动冷却状态机（无硬件依赖）
 │   ├── QueueManager.{h,cpp}  # 核心队列规则、去重标签与二进制序列化（无硬件依赖）
-│   ├── QueueStorage.{h,cpp}  # 基于 ESP32 Preferences (NVS) 的盐与队列持久化
+│   ├── QueueStorage.{h,cpp}  # 基于 ESP32 NVS 的盐与队列持久化
 │   └── QueueDisplay.{h,cpp}  # 4.2" 墨水屏排版与局刷/整刷控制
 ├── test/
 │   ├── test_logic.cpp        # 不依赖硬件的核心逻辑单元测试

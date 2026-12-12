@@ -1,42 +1,42 @@
 #include "QueueStorage.h"
 
-#include <Arduino.h>
-#include <Preferences.h>
 #include <esp_system.h>
+#include <nvs.h>
 
 namespace {
-
-Preferences g_prefs;
-const char* const kNamespace = "mai-queue";
-const char* const kKeyQueue = "queue";
-const char* const kKeySalt = "salt";
-
+nvs_handle_t storage;
+constexpr char kKeyQueue[] = "queue";
+constexpr char kKeySalt[] = "salt";
 }  // namespace
 
-void QueueStorage::begin() { g_prefs.begin(kNamespace, false); }
+bool QueueStorage::begin() {
+  return nvs_open("mai-queue", NVS_READWRITE, &storage) == ESP_OK;
+}
 
-uint64_t QueueStorage::loadOrCreateSalt() {
-  uint64_t salt = g_prefs.getULong64(kKeySalt, 0);
-  if (salt == 0) {
-    salt = (static_cast<uint64_t>(esp_random()) << 32) | esp_random();
-    if (salt == 0) salt = 1;
-    g_prefs.putULong64(kKeySalt, salt);
-  }
-  return salt;
+bool QueueStorage::loadOrCreateSalt(uint64_t& salt) {
+  const esp_err_t result = nvs_get_u64(storage, kKeySalt, &salt);
+  if (result == ESP_OK) return salt != 0;
+  if (result != ESP_ERR_NVS_NOT_FOUND) return false;
+
+  // 已有队列或读失败时不能生成新盐，否则旧卡将无法与队列匹配。
+  size_t length = 0;
+  if (nvs_get_blob(storage, kKeyQueue, nullptr, &length) != ESP_ERR_NVS_NOT_FOUND) return false;
+  const uint64_t random = (static_cast<uint64_t>(esp_random()) << 32) | esp_random();
+  salt = random ? random : 1;
+  return nvs_set_u64(storage, kKeySalt, salt) == ESP_OK && nvs_commit(storage) == ESP_OK;
 }
 
 bool QueueStorage::load(QueueManager& queue) {
-  size_t len = g_prefs.getBytesLength(kKeyQueue);
-  if (len == 0 || len > QueueManager::kMaxSerializedBytes) return false;
-
   uint8_t buf[QueueManager::kMaxSerializedBytes];
-  if (g_prefs.getBytes(kKeyQueue, buf, len) != len) return false;
-  return queue.deserialize(buf, len);
+  size_t length = sizeof(buf);
+  const esp_err_t result = nvs_get_blob(storage, kKeyQueue, buf, &length);
+  if (result == ESP_ERR_NVS_NOT_FOUND) return true;
+  return result == ESP_OK && queue.deserialize(buf, length);
 }
 
 bool QueueStorage::save(const QueueManager& queue) {
   uint8_t buf[QueueManager::kMaxSerializedBytes];
-  size_t n = queue.serialize(buf, sizeof(buf));
-  if (n == 0) return false;
-  return g_prefs.putBytes(kKeyQueue, buf, n) == n;
+  const size_t length = queue.serialize(buf, sizeof(buf));
+  return length && nvs_set_blob(storage, kKeyQueue, buf, length) == ESP_OK &&
+         nvs_commit(storage) == ESP_OK;
 }

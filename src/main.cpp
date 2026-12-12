@@ -18,12 +18,21 @@ CardReader g_reader;
 TapGate g_gate(config::kRemovalMisses, config::kSameCardCooldownMs);
 uint64_t g_salt = 0;
 
+// 只有持久化成功后，界面才能确认队列变更。
+bool saveChange(const QueueManager& before) {
+  if (g_storage.save(g_queue)) return true;
+  g_queue = before;
+  g_display.render(g_queue, "STORAGE ERROR");
+  return false;
+}
+
 /**
  * 处理一次刷卡：更新队列、保存、刷新屏幕。
  *
  * @param id 刷卡的身份。
  */
 void onCard(const CardId& id) {
+  const QueueManager before = g_queue;
   const TapResult r = g_queue.handleTap(id, millis());
 
   char message[32];
@@ -43,7 +52,7 @@ void onCard(const CardId& id) {
   }
 
   if (r.outcome == TapOutcome::Joined || r.outcome == TapOutcome::Left) {
-    g_storage.save(g_queue);
+    if (!saveChange(before)) return;
   }
   g_display.render(g_queue, message);
 
@@ -104,6 +113,7 @@ void pollButton() {
     delay(20);
   }
 
+  const QueueManager before = g_queue;
   bool changed = false;
   const char* message = nullptr;
   if (action == Action::Clear) {
@@ -114,7 +124,7 @@ void pollButton() {
     message = "HEAD REMOVED";
   }
   if (changed) {
-    g_storage.save(g_queue);
+    if (!saveChange(before)) return;
     g_display.render(g_queue, message);
   }
 }
@@ -126,13 +136,14 @@ void setup() {
   setCpuFrequencyMhz(config::kCpuMhz);
   pinMode(config::kPinSkipButton, INPUT_PULLUP);
 
-  g_storage.begin();
-  g_salt = g_storage.loadOrCreateSalt();
-  g_storage.load(g_queue);
-
   g_display.begin();
-  if (!g_reader.begin()) {
-    g_display.showFatal("PN532 NOT FOUND");
+  const char* failure = nullptr;
+  if (!g_storage.begin()) failure = "NVS OPEN ERROR";
+  else if (!g_storage.loadOrCreateSalt(g_salt)) failure = "NVS SALT ERROR";
+  else if (!g_storage.load(g_queue)) failure = "QUEUE LOAD ERROR";
+  else if (!g_reader.begin()) failure = "PN532 INIT ERROR";
+  if (failure) {
+    g_display.showFatal(failure);
     while (true) delay(1000);
   }
   g_display.render(g_queue, nullptr);

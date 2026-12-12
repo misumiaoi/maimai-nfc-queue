@@ -138,6 +138,12 @@ bool QueueManager::deserialize(const uint8_t* buf, size_t len) {
       h |= static_cast<uint64_t>(*p++) << (8 * b);
     }
     loaded[i].hash = h;
+    for (size_t j = 0; j < i; ++j) {
+      if (loaded[j].hash == h) return false;
+    }
+    for (size_t j = 0; j < kTailDigits; ++j) {
+      if (!(p[j] >= '0' && p[j] <= '9') && !(p[j] >= 'A' && p[j] <= 'F')) return false;
+    }
     memcpy(loaded[i].tail, p, kTailDigits);
     loaded[i].tail[kTailDigits] = '\0';
     p += kTailDigits;

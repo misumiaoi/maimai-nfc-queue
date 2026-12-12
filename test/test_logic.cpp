@@ -309,6 +309,12 @@ static void testSerialize() {
   QueueManager bad(5000);
   bad.handleTap(a, 0);
   CHECK(!bad.deserialize(buf, n - 1));
+  buf[3 + 8] = '!';  // 尾号只允许十六进制字符。
+  CHECK(!bad.deserialize(buf, n));
+  CHECK(q.serialize(buf, sizeof(buf)) == n);
+  memcpy(buf + 3 + (n - 3) / 2, buf + 3, 8);  // 两个相同身份。
+  CHECK(!bad.deserialize(buf, n));
+  CHECK(bad.size() == 1 && bad.at(0).hash == a.hash);
   buf[0] = 'X';
   CHECK(!bad.deserialize(buf, n));
   CHECK(bad.size() == 1);
