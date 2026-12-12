@@ -4,7 +4,7 @@
 
 - **硬件端（ESP32 + PN532 + 4.2" 墨水屏）**：刷一次交通联合卡或固定 UID 卡片加入队尾，已在队列中的卡再刷一次进入 5 秒退队确认；队列保存在 ESP32 内部 NVS 闪存中，断电不丢失。
 - **隐私优先**：只读卡片公开卡号或固定 UID，**不写卡、不读余额与乘车记录、不保存完整卡号**——设备内仅保存加盐 64 位 FNV-1a 散列与末尾 6 位字符。
-- **网页管理原型（`web/index.html`）**：零构建的静态网页，默认采用 *maimai でらっくす CiRCLE* 主题配色，中文与拉丁字母、数字、标点统一使用思源黑体 Source Han Sans CN（`web/fonts/SourceHanSansCN-VF.woff2`，SIL OFL），可直接部署至 Cloudflare Pages 或后续内嵌至 ESP32 LittleFS。页头提供 15 套 maimai 历代配色，外观默认跟随系统，也可手动切换亮色或暗色，偏好保存在当前浏览器。
+- **网页管理原型（`web/index.html`）**：零构建的静态网页，界面为 Material Design（表面、海拔、形状、字号角色与配色角色）。中文与拉丁字母、数字、标点统一使用思源黑体 Source Han Sans CN（`web/fonts/SourceHanSansCN-VF.woff2`，SIL OFL；汉字用中文轮廓，拉丁字母、数字和标点用同一字面的拉丁轮廓），可直接部署至 Cloudflare Pages 或后续内嵌至 ESP32 LittleFS。页头 15 套 maimai 历代色作为 Material 主色种子，外观默认跟随系统，也可手动切换亮色或暗色，偏好保存在当前浏览器。
 
 ---
 
