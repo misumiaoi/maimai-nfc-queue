@@ -1,0 +1,50 @@
+diff --git a/server/src/maimai_queue/service.py b/server/src/maimai_queue/service.py
+index 7f0315e..0ae9d2f 100644
+--- a/server/src/maimai_queue/service.py
++++ b/server/src/maimai_queue/service.py
+@@ -62,12 +62,14 @@ class Store:
+                 self.last_seen = self.clock()
+             elif kind == "ack":
+                 ident, status = message.get("id"), message.get("status")
++                if not isinstance(ident, str) or not re.fullmatch(r"[0-9a-f]{32}", ident):
++                    raise ValueError("invalid acknowledgement id")
+                 if status not in ("succeeded", "rejected"):
+                     raise ValueError("invalid acknowledgement")
+                 reason = str(message.get("reason", ""))[:80]
+                 with self.db:
+                     self.db.execute(
+-                        "UPDATE commands SET status=?, reason=? WHERE id=? AND status IN ('queued','sent','unknown')",
++                        "UPDATE commands SET status=?, reason=? WHERE id=? AND status IN ('sent','unknown')",
+                         (status, reason, ident))
+             else:
+                 raise ValueError("unknown device message")
+@@ -218,7 +220,7 @@ class SerialDevice:
+                                 if line.startswith(b"MQ "):
+                                     try:
+                                         self.store.ingest(json.loads(line[3:]))
+-                                    except (ValueError, UnicodeError, TypeError, KeyError, AttributeError):
++                                    except (ValueError, UnicodeError, TypeError, KeyError, AttributeError, RecursionError):
+                                         pass  # Boot logs/malformed frames never become queue state.
+                         if time.monotonic() - last_send >= 1:
+                             state = self.store.state()
+diff --git a/server/tests/test_service.py b/server/tests/test_service.py
+index afb4b2e..f659cf3 100644
+--- a/server/tests/test_service.py
++++ b/server/tests/test_service.py
+@@ -58,6 +58,16 @@ def test_pending_and_empty(store):
+     other.close()
+
+
++@pytest.mark.parametrize("bad_id", [None, [], {}, 2**80, "short", "Z" * 32])
++def test_invalid_ack_does_not_end_pending_command(store, bad_id):
++    store.ingest(frame())
++    ident = store.create_command("clear", "0123456789abcdef", 1)
++    with pytest.raises(ValueError, match="acknowledgement id"):
++        store.ingest({"type": "ack", "id": bad_id, "status": "succeeded"})
++    store.ingest({"type": "ack", "id": ident, "status": "succeeded"})
++    assert store.next_command()["id"] == ident
++
++
+ def test_timeout_is_unknown_after_send(store):
+     store.ingest(frame())
+     ident = store.create_command("clear","0123456789abcdef",1)

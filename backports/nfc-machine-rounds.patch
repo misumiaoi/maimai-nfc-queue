@@ -1,0 +1,176 @@
+diff --git a/src/CardReader.cpp b/src/CardReader.cpp
+index 9b782f7..6ff225c 100644
+--- a/src/CardReader.cpp
++++ b/src/CardReader.cpp
+@@ -18,12 +18,10 @@ constexpr size_t kCmdMax = 32;
+ }  // namespace
+
+ bool CardReader::begin() {
+-  Wire.begin(config::kPinNfcSda, config::kPinNfcScl);
++  if (!Wire.begin(config::kPinNfcSda, config::kPinNfcScl)) return false;
+   g_nfc.begin();
+   if (g_nfc.getFirmwareVersion() == 0) return false;
+-  g_nfc.setPassiveActivationRetries(0x02);
+-  g_nfc.SAMConfig();
+-  return true;
++  return g_nfc.setPassiveActivationRetries(0x02) && g_nfc.SAMConfig();
+ }
+
+ bool CardReader::detect(uint8_t uid[kMaxUidBytes], uint8_t* uidLen) {
+diff --git a/src/QueueManager.cpp b/src/QueueManager.cpp
+index 32eaa78..0317d0d 100644
+--- a/src/QueueManager.cpp
++++ b/src/QueueManager.cpp
+@@ -254,6 +254,9 @@ bool QueueManager::deserialize(const uint8_t* buf, size_t len) {
+     for (size_t j = 0; j < i; ++j) {
+       if (loaded[j].card.hash == loaded[i].card.hash) return false;
+     }
++    for (size_t j = 0; j < kTailDigits; ++j) {
++      if (!(p[j] >= '0' && p[j] <= '9') && !(p[j] >= 'A' && p[j] <= 'F')) return false;
++    }
+     memcpy(loaded[i].card.tail, p, kTailDigits);
+     p += kTailDigits;
+     const uint8_t tag = legacy ? static_cast<uint8_t>(i + 1) : *p++;
+diff --git a/src/QueueStorage.cpp b/src/QueueStorage.cpp
+index a46fefb..f13666f 100644
+--- a/src/QueueStorage.cpp
++++ b/src/QueueStorage.cpp
+@@ -1,42 +1,42 @@
+ #include "QueueStorage.h"
+
+-#include <Arduino.h>
+-#include <Preferences.h>
+ #include <esp_system.h>
++#include <nvs.h>
+
+ namespace {
+-
+-Preferences g_prefs;
+-const char* const kNamespace = "mai-queue";
+-const char* const kKeyQueue = "queue";
+-const char* const kKeySalt = "salt";
+-
++nvs_handle_t storage;
++constexpr char kKeyQueue[] = "queue";
++constexpr char kKeySalt[] = "salt";
+ }  // namespace
+
+-void QueueStorage::begin() { g_prefs.begin(kNamespace, false); }
++bool QueueStorage::begin() {
++  return nvs_open("mai-queue", NVS_READWRITE, &storage) == ESP_OK;
++}
+
+-uint64_t QueueStorage::loadOrCreateSalt() {
+-  uint64_t salt = g_prefs.getULong64(kKeySalt, 0);
+-  if (salt == 0) {
+-    salt = (static_cast<uint64_t>(esp_random()) << 32) | esp_random();
+-    if (salt == 0) salt = 1;
+-    g_prefs.putULong64(kKeySalt, salt);
+-  }
+-  return salt;
++bool QueueStorage::loadOrCreateSalt(uint64_t& salt) {
++  const esp_err_t result = nvs_get_u64(storage, kKeySalt, &salt);
++  if (result == ESP_OK) return salt != 0;
++  if (result != ESP_ERR_NVS_NOT_FOUND) return false;
++
++  // 已有队列或读失败时不能生成新盐，否则旧卡将无法与队列匹配。
++  size_t length = 0;
++  if (nvs_get_blob(storage, kKeyQueue, nullptr, &length) != ESP_ERR_NVS_NOT_FOUND) return false;
++  const uint64_t random = (static_cast<uint64_t>(esp_random()) << 32) | esp_random();
++  salt = random ? random : 1;
++  return nvs_set_u64(storage, kKeySalt, salt) == ESP_OK && nvs_commit(storage) == ESP_OK;
+ }
+
+ bool QueueStorage::load(QueueManager& queue) {
+-  size_t len = g_prefs.getBytesLength(kKeyQueue);
+-  if (len == 0 || len > QueueManager::kMaxSerializedBytes) return false;
+-
+   uint8_t buf[QueueManager::kMaxSerializedBytes];
+-  if (g_prefs.getBytes(kKeyQueue, buf, len) != len) return false;
+-  return queue.deserialize(buf, len);
++  size_t length = sizeof(buf);
++  const esp_err_t result = nvs_get_blob(storage, kKeyQueue, buf, &length);
++  if (result == ESP_ERR_NVS_NOT_FOUND) return true;
++  return result == ESP_OK && queue.deserialize(buf, length);
+ }
+
+ bool QueueStorage::save(const QueueManager& queue) {
+   uint8_t buf[QueueManager::kMaxSerializedBytes];
+-  size_t n = queue.serialize(buf, sizeof(buf));
+-  if (n == 0) return false;
+-  return g_prefs.putBytes(kKeyQueue, buf, n) == n;
++  const size_t length = queue.serialize(buf, sizeof(buf));
++  return length && nvs_set_blob(storage, kKeyQueue, buf, length) == ESP_OK &&
++         nvs_commit(storage) == ESP_OK;
+ }
+diff --git a/src/QueueStorage.h b/src/QueueStorage.h
+index 24c9c37..98a34d6 100644
+--- a/src/QueueStorage.h
++++ b/src/QueueStorage.h
+@@ -12,20 +12,20 @@
+ class QueueStorage {
+  public:
+   /** 打开存储区，必须在其他方法之前调用一次。 */
+-  void begin();
++  bool begin();
+
+   /**
+    * 读取本机随机盐，首次启动时生成并保存。
+    *
+    * 盐用来给卡号做散列，每台设备不同。
+    */
+-  uint64_t loadOrCreateSalt();
++  bool loadOrCreateSalt(uint64_t& salt);
+
+   /**
+    * 从闪存恢复队列。
+    *
+    * @param queue 输出：恢复后的队列。没有保存过或数据损坏时保持原样。
+-   * @return 成功恢复返回 true。
++   * @return 成功恢复或首次启动没有队列返回 true；数据损坏、读取失败返回 false。
+    */
+   bool load(QueueManager& queue);
+
+diff --git a/src/main.cpp b/src/main.cpp
+index 6548ecc..1694ad9 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -190,14 +190,15 @@ void setup() {
+   pinMode(config::kPinSkipButton, INPUT_PULLUP);
+   g_buzzer.begin();
+
+-  g_storage.begin();
+-  g_salt = g_storage.loadOrCreateSalt();
+-  g_storage.load(g_queue);
+-
+   g_display.begin();
+-  if (!g_reader.begin()) {
++  const char* failure = nullptr;
++  if (!g_storage.begin()) failure = "NVS OPEN ERROR";
++  else if (!g_storage.loadOrCreateSalt(g_salt)) failure = "NVS SALT ERROR";
++  else if (!g_storage.load(g_queue)) failure = "QUEUE LOAD ERROR";
++  else if (!g_reader.begin()) failure = "PN532 INIT ERROR";
++  if (failure) {
+     g_buzzer.beep(config::kBeepsError);
+-    g_display.showFatal("PN532 NOT FOUND");
++    g_display.showFatal(failure);
+     while (true) delay(1000);
+   }
+   g_display.render(g_queue, nullptr);
+diff --git a/test/test_logic.cpp b/test/test_logic.cpp
+index d8b73b9..b6ab845 100644
+--- a/test/test_logic.cpp
++++ b/test/test_logic.cpp
+@@ -353,6 +353,12 @@ static void testSerialize() {
+   QueueManager bad(5000);
+   bad.handleTap(a, 0);
+   CHECK(!bad.deserialize(buf, n - 1));
++  buf[3 + 8] = '!';  // 尾号只允许十六进制字符。
++  CHECK(!bad.deserialize(buf, n));
++  CHECK(q.serialize(buf, sizeof(buf)) == n);
++  memcpy(buf + 3 + (n - 3) / 2, buf + 3, 8);  // 两个相同身份。
++  CHECK(!bad.deserialize(buf, n));
++  CHECK(bad.size() == 1 && bad.at(0).hash == a.hash);
+   buf[0] = 'X';
+   CHECK(!bad.deserialize(buf, n));
+   CHECK(bad.size() == 1);
